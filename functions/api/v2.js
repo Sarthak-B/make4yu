@@ -14,7 +14,7 @@ export async function onRequestGet({ request, env }) {
   const u = new URL(request.url), a = u.searchParams.get("a"), p = u.searchParams.get("p");
   if (!a || !p || !/^requests\//.test(p)) return json({ ok: true, service: "make4yu-d1", time: M.now() });
   const f = await M.getAsset(env, a, p);
-  return f ? new Response(f.data, { headers: { "Content-Type": f.type, "Cache-Control": "private, max-age=86400" } }) : new Response("Not found", { status: 404 });
+  return f ? new Response(f.data, { headers: { "Content-Type": f.type, "Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox" } }) : new Response("Not found", { status: 404 });
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -57,6 +57,8 @@ export async function onRequestPost({ request, env, waitUntil }) {
       case "db_delete_table": return json(await M.dbDeleteTable(env, await w(), b.tableId));
       case "db_save_row": return json(await M.dbSaveRow(env, await w(), b.tableId, b.row));
       case "db_delete_rows": return json(await M.dbDeleteRows(env, await w(), b.tableId, b.ids));
+      /* a client's own website (e.g. its store API) checks a dashboard login: says which site the link + PIN belong to */
+      case "whoami": { const c = await pc(); return json({ ok: true, trackId: c.trackId || c.track_id || "" }); }
       case "alerts": {                        // what was sent to the client's WhatsApp, for the dashboard
         const c = await pc();
         const r = (await env.DB.prepare("SELECT ts, title, sent, error, tries FROM alerts WHERE client_id=? AND kind='client' ORDER BY ts DESC LIMIT 20").bind(c.id).all()).results;

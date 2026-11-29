@@ -1093,11 +1093,11 @@ function initShop(){
     var go=function(){ $("#shop").hidden=false; $$('a[href="#shop"]').forEach(function(a){a.hidden=false});
       var showProducts=hasCat&&!isRO(); if(showProducts){$("#products").hidden=false;$$('a[href="#products"]').forEach(function(a){a.hidden=false})}
       storeMode();
-      window.Make4yuShop.mount({root:root,productsRoot:showProducts?$("#productsRoot"):null,call:call,toast:toast,owner:!!c.owner,business:c.business,site:c.site,editable:hasCat&&!isRO(),html:hasCat?html:null,readOnly:isRO()});
+      window.Make4yuShop.mount({root:root,productsRoot:showProducts?$("#productsRoot"):null,call:call,auth:function(){return OWNER_KEY?{portalKey:KEY,key:OWNER_KEY}:{portalKey:KEY,pin:S.pin}},toast:toast,owner:!!c.owner,business:c.business,site:c.site,editable:hasCat&&!isRO(),html:hasCat?html:null,readOnly:isRO()});
       $$(".sec-title",$("#products")).forEach(function(x){x.classList.add("vis")});
       $$(".sec-title",$("#shop")).forEach(function(x){x.classList.add("vis")}); dispatchEvent(new Event("scroll")); };
     if(window.Make4yuShop) return go();
-    var sc=document.createElement("script");sc.src="/client/shop.js?v=12";sc.onload=go;sc.onerror=function(){initShop.on=0};document.head.appendChild(sc);
+    var sc=document.createElement("script");sc.src="/client/shop.js?v=13";sc.onload=go;sc.onerror=function(){initShop.on=0};document.head.appendChild(sc);
   });
 }
 

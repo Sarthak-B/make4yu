@@ -574,7 +574,9 @@
     const setKey = k => { S.keyMem = k; try { if (k) localStorage.setItem(keyName, k); else localStorage.removeItem(keyName); } catch (e) { /* private mode */ } };
     S.ship = { on: false, orders: null, tab: "new", err: "", busy: false };
     async function store(action, extra) {
-      const r = await fetch(S.base + "api/store", { method: "POST", headers: { "Content-Type": "application/json", "x-store-key": getKey() }, body: JSON.stringify(Object.assign({ action: action }, extra || {})) });
+      const a = (o.auth && o.auth()) || {}, hd = { "Content-Type": "application/json", "x-store-key": getKey() };
+      if (a.portalKey) hd["x-m4y-portal"] = a.portalKey; if (a.pin) hd["x-m4y-pin"] = a.pin; if (a.key) hd["x-m4y-owner"] = a.key;
+      const r = await fetch(S.base + "api/store", { method: "POST", headers: hd, body: JSON.stringify(Object.assign({ action: action }, extra || {})) });
       const d = await r.json().catch(() => null);
       // A non-JSON reply from a server error (e.g. Cloudflare's own 502 page) is a temporary problem, not "no shipping here"
       if (!d) { const e = new Error(r.status >= 500 ? "The courier service isn't answering right now" : "Shipping isn't set up on this website"); e.missing = r.status === 404; throw e; }

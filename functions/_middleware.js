@@ -5,7 +5,28 @@
 const ROOT_HOSTS = new Set(["make4yu.com", "www.make4yu.com"]);
 const API = "https://make4yu.com/api/v2";
 
-export async function onRequest({ request, env, next }) {
+/* Security headers for every response: HTTPS only, no MIME sniffing, no clickjacking (make4yu pages can only be framed by
+   make4yu itself; client sites only by make4yu, so the showcase and the editor preview still work), no camera/mic/location. */
+function secure(res, isRoot) {
+  const h = new Headers(res.headers);
+  h.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  h.set("X-Content-Type-Options", "nosniff");
+  h.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  h.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
+  const fa = isRoot ? "frame-ancestors 'self'" : "frame-ancestors 'self' https://make4yu.com https://www.make4yu.com https://*.make4yu.com";
+  const csp = h.get("Content-Security-Policy");
+  if (!csp) h.set("Content-Security-Policy", fa); else if (!/frame-ancestors/i.test(csp)) h.set("Content-Security-Policy", csp + "; " + fa);
+  if (isRoot) h.set("X-Frame-Options", "SAMEORIGIN");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers: h });
+}
+
+export async function onRequest(ctx) {
+  const { request } = ctx, host = new URL(request.url).hostname.toLowerCase();
+  const res = await route(ctx);
+  return secure(res, ROOT_HOSTS.has(host) || !/\.make4yu\.com$/.test(host));
+}
+
+async function route({ request, env, next }) {
   const url = new URL(request.url);
   const host = url.hostname.toLowerCase();
   const m = /^([a-z0-9-]+)\.make4yu\.com$/.exec(host);
@@ -52,7 +73,7 @@ async function fromD1(env, name, url, request) {
   }
   if (/^\/images\/uploads\/[\w.-]+$/.test(p)) {
     const f = await env.DB.prepare("SELECT type, data FROM assets WHERE client_id=? AND path=?").bind(c.id, p.slice(1)).first();
-    if (f) return new Response(new Uint8Array(f.data), { headers: { "Content-Type": f.type, "Cache-Control": "public, max-age=31536000, immutable" } });
+    if (f) return new Response(new Uint8Array(f.data), { headers: { "Content-Type": f.type, "Cache-Control": "public, max-age=31536000, immutable", "Content-Security-Policy": "default-src 'none'; sandbox" } });
   }
   return new Response("Not found", { status: 404 });
 }
