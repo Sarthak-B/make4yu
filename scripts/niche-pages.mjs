@@ -23,7 +23,7 @@ const PAGES = [
     features: [["Your menu, always up to date", "Change prices and dishes yourself from your dashboard, no developer needed."], ["Orders and reservations on WhatsApp", "Customers tap once to order, book a table or ask a question."], ["Found on Google Maps", "Your address, map, timings and phone number where hungry people look."], ["Food photos that sell", "A layout built around your dishes, fast on every phone."], ["Offers and events", "Weekend specials, festive menus and live-music nights on one page."], ["Hosting and care", "We keep it online, secure and backed up, first month free."]],
     samples: [{ name: "Ambara — Indian restaurant", url: "/work/restaurant", img: "restaurant" }],
     plans: ["starter", "business"],
-    faq: [["How much does a restaurant website cost?", "A one-page café or restaurant site with menu, photos, map and WhatsApp starts at ₹4,999 for the website and database, or ₹9,999 with your own dashboard and editor. A full Business site with online bookings or orders and your own domain is ₹34,999."], ["Can customers order food or book a table?", "Yes. The simplest option sends the order or booking straight to your WhatsApp. On the Business plan we can add a proper booking form or order flow."], ["Can I update the menu myself?", "Yes. Your care plan includes your own dashboard and a visual editor, so you can change prices, dishes, photos and timings yourself."]],
+    faq: [["How much does a restaurant website cost?", "A one-page café or restaurant site with menu, photos, map and WhatsApp starts at ₹4,999 for the website and database, or ₹9,999 with your own dashboard and editor. A full Business site with online bookings or orders and your own domain is ₹34,999."], ["Can customers order food or book a table?", "Yes. The simplest option sends the order or booking straight to your WhatsApp. On the Business plan we can add a proper booking form or order flow."], ["Can I update the menu myself?", "Yes. Starter Plus and higher plans include your own dashboard and a visual editor, so you can change prices, dishes, photos and timings yourself."]],
   },
   {
     slug: "website-for-salon-spa", short: "Salons, spas & clinics", noun: "salon, spa or clinic",
@@ -53,7 +53,7 @@ const PAGES = [
     features: [["Property and project showcase", "Photos, details, floor plans and price ranges for each listing or project."], ["Enquiries straight to WhatsApp", "Every lead lands on your phone with the property they asked about."], ["Site-visit booking", "Let buyers pick a time to visit."], ["Project galleries", "Before-and-after and finished-project photos that build trust."], ["Found on Google", "Your office on Maps and pages for the areas you serve."], ["Hosting and care", "We keep it updated, secure and backed up."]],
     samples: [{ name: "Real estate sample", url: "/work/real-estate", img: "real-estate" }],
     plans: ["starter", "business"],
-    faq: [["Can I add new properties myself?", "Yes. With the care plan you get a dashboard and editor to add listings, photos and prices whenever you like."], ["How much does a real estate website cost?", "Starter starts at ₹4,999 for the website and database, or ₹9,999 with your own dashboard and editor. Business, with more pages, your own domain and enquiry tracking, is ₹34,999."], ["Does this work for interior designers and builders?", "Yes. Project galleries, services and enquiry forms work the same way for interiors, construction and architecture firms."]],
+    faq: [["Can I add new properties myself?", "Yes. With Starter Plus and higher plans you get a dashboard and editor to add listings, photos and prices whenever you like."], ["How much does a real estate website cost?", "Starter starts at ₹4,999 for the website and database, or ₹9,999 with your own dashboard and editor. Business, with more pages, your own domain and enquiry tracking, is ₹34,999."], ["Does this work for interior designers and builders?", "Yes. Project galleries, services and enquiry forms work the same way for interiors, construction and architecture firms."]],
   },
   {
     slug: "website-for-coaches-consultants", short: "Coaches & consultants", noun: "coaching or consulting business",
@@ -208,7 +208,7 @@ footer a{text-decoration:none}footer a:hover{text-decoration:underline}
 <section id="pricing">
   <h2>Simple, one-time pricing</h2>
   <div class="plans">${p.plans.map(k => { const pl = PLANS[k]; return `<div class="card plan"><h3>${pl.name}</h3><div class="price">${pl.price}</div><small>${esc(pl.note)}</small><ul>${pl.items.map(i => `<li>${esc(i)}</li>`).join("")}</ul></div>`; }).join("")}</div>
-  <p class="free"><b>Start with 2 free samples.</b> Pay 50% only when you pick one, and the rest only when you love the finished site. Care plan (hosting, updates, backups and your own editor) is free for the first month, then from ₹1,999/month.</p>
+  <p class="free"><b>Start with 2 free samples.</b> Pay 50% only when you pick one, and the rest only when you love the finished site. Care plan (hosting, updates and backups) is optional: free for the first month, then from ₹1,999/month. Stop it anytime and we hand over your full website files, free. You own your site.</p>
   <p class="updated">Prices and plans updated <time datetime="${UPDATED_ISO}">${UPDATED_TEXT}</time>.</p>
 </section>
 
