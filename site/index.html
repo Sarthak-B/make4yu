@@ -1071,6 +1071,28 @@ body:not(.is-admin){background:#0C2218}
 @media (max-width:480px){.foot-cols{grid-template-columns:1fr;gap:22px}}
 #site .care-own{margin-top:18px;padding:14px 16px;border-radius:14px;border:1px solid rgba(var(--violet-rgb),.35);background:rgba(var(--violet-rgb),.08);font-size:15px;line-height:1.55;color:var(--sand)}
 #site .care-own b{color:var(--violet-3)}
+
+/* ===== FAQ: header on top, topic filters, two balanced columns ===== */
+#site .faq-head{display:flex;align-items:flex-end;justify-content:space-between;gap:40px;flex-wrap:wrap}
+#site .faq-head h2 em{font-family:var(--serif,Georgia,serif);font-style:italic;font-weight:400;color:var(--violet-3)}
+#site .faq-sub{max-width:380px;color:var(--sand-mute);font-size:16px;line-height:1.55;margin:0 0 8px}
+#site .faq-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:36px 0 26px}
+#site .faq-tabs button{display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 16px;border-radius:999px;border:1px solid rgba(230,218,193,.16);background:transparent;color:var(--sand);font:600 14px/1 inherit;cursor:pointer;transition:background .25s,border-color .25s,color .25s}
+#site .faq-tabs button small{font-size:11.5px;font-weight:700;min-width:22px;height:22px;border-radius:999px;display:grid;place-items:center;background:rgba(230,218,193,.08);color:var(--sand-mute)}
+#site .faq-tabs button:hover{border-color:rgba(var(--violet-rgb),.5)}
+#site .faq-tabs button.on{background:var(--violet);border-color:var(--violet);color:#fff}
+#site .faq-tabs button.on small{background:rgba(255,255,255,.22);color:#fff}
+#site .faq-cols{display:grid;grid-template-columns:1fr 1fr;gap:0 16px;align-items:start}
+#site .faq-col{display:flex;flex-direction:column}
+#site .faq-q{gap:16px;font-size:17.5px;line-height:1.35;padding:20px 0}
+#site .faq-q span{flex:1}
+#site .faq-a p{padding:0 8px 22px 0;font-size:15.5px;line-height:1.6}
+#site .faq-a a{color:var(--violet-3)}
+#site .faq-help{margin-top:22px;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:22px 26px;border-radius:20px;border:1px solid rgba(var(--violet-rgb),.35);background:linear-gradient(120deg,rgba(var(--violet-rgb),.14),rgba(var(--violet-rgb),.03))}
+#site .faq-help b{display:block;font-family:var(--display);font-size:22px;font-weight:700;color:var(--sand);margin-bottom:4px}
+#site .faq-help span{color:var(--sand-mute);font-size:15px}
+@media (max-width:900px){#site .faq-cols{grid-template-columns:1fr}#site .faq-head{align-items:flex-start}#site .faq-tabs{flex-wrap:nowrap;overflow-x:auto;margin:26px -20px 20px;padding:0 20px;scrollbar-width:none}#site .faq-tabs::-webkit-scrollbar{display:none}#site .faq-tabs button{flex:none}}
+@media (max-width:520px){#site .faq-q{font-size:16px;padding:17px 0}#site .faq-help{padding:20px}#site .faq-help .btn{width:100%;justify-content:center}}
 </style>
 <style>
 .fitframe{position:relative;overflow:hidden;height:100%;background:linear-gradient(110deg,#EEF1EC 30%,#F7F8F5 50%,#EEF1EC 70%);background-size:300% 100%;animation:ffShimmer 1.6s linear infinite}
@@ -1387,9 +1409,17 @@ window.fitFrames=function(root){
   </section>
 
   <section class="block" id="faq" data-section="faq">
-    <div class="wrap faq-grid">
-      <h2 class="reveal"><span class="mask"><span>Questions</span></span><span class="mask"><span>people ask.</span></span></h2>
-      <div id="faqList"></div>
+    <div class="wrap">
+      <div class="faq-head">
+        <h2 class="reveal"><span class="mask"><span>Questions</span></span><span class="mask"><span>people <em>ask.</em></span></span></h2>
+        <p class="faq-sub">Straight answers on price, ownership and how it all works. Tap a question to open it.</p>
+      </div>
+      <div class="faq-tabs" id="faqTabs" role="tablist" aria-label="Question topics"></div>
+      <div class="faq-cols" id="faqList"></div>
+      <div class="faq-help">
+        <div><b>Still have a question?</b><span>Ask us on WhatsApp and a real person from make4yu will reply.</span></div>
+        <a class="btn btn-gold" href="https://wa.me/916397988191" data-wa="Hi make4yu! I have a question about getting a website." data-track="cta_whatsapp:faq">Ask on WhatsApp</a>
+      </div>
     </div>
   </section>
 
@@ -1777,7 +1807,18 @@ function initSite(){
   $("#ticks").innerHTML=Array.from({length:90},(_,i)=>`<i class="${i===37?"warn":""}" style="transition-delay:${i*9}ms"></i>`).join("");
 
   /* faq */
-  $("#faqList").innerHTML=FAQ.map(([q,a],i)=>`<div class="faq-item${i===0?" open":""}"><button class="faq-q" aria-expanded="${i===0}">${q}<i></i></button><div class="faq-a"><div><p>${a}</p></div></div></div>`).join("");
+  const FAQ_TOPIC=q=>/cost|pay|price|free samples|don't like|split testing/i.test(q)?"Pricing":/own|care plan|move my website/i.test(q)?"Ownership & care":/legit|make4you|student/i.test(q)?"About us":"How it works";
+  const FAQ_TOPICS=["All","Pricing","Ownership & care","How it works","About us"];
+  const linkify=a=>a.replace(/https:\/\/make4yu\.com/g,'<a href="https://make4yu.com">https://make4yu.com</a>');
+  const faqItem=([q,a],i)=>`<div class="faq-item${i===0?" open":""}" data-topic="${FAQ_TOPIC(q)}"><button class="faq-q" aria-expanded="${i===0}"><span>${q}</span><i></i></button><div class="faq-a"><div><p>${linkify(a)}</p></div></div></div>`;
+  function renderFaq(topic){
+    const list=FAQ.map((f,i)=>[f,i]).filter(([f])=>topic==="All"||FAQ_TOPIC(f[0])===topic).map(([f],k)=>faqItem(f,k));
+    const half=Math.ceil(list.length/2);
+    $("#faqList").innerHTML=`<div class="faq-col">${list.slice(0,half).join("")}</div><div class="faq-col">${list.slice(half).join("")}</div>`;
+  }
+  $("#faqTabs").innerHTML=FAQ_TOPICS.map((t,i)=>`<button role="tab" aria-selected="${i===0}" class="${i===0?"on":""}" data-t="${t}">${t}<small>${t==="All"?FAQ.length:FAQ.filter(f=>FAQ_TOPIC(f[0])===t).length}</small></button>`).join("");
+  $("#faqTabs").addEventListener("click",e=>{const b=e.target.closest("button"); if(!b) return; $$("#faqTabs button").forEach(x=>{x.classList.toggle("on",x===b);x.setAttribute("aria-selected",x===b)}); renderFaq(b.dataset.t); track("faq_topic",b.dataset.t)});
+  renderFaq("All");
   $("#faqList").addEventListener("click",e=>{const b=e.target.closest(".faq-q"); if(!b) return; const it=b.parentElement; const open=!it.classList.contains("open"); $$(".faq-item").forEach(x=>{x.classList.remove("open");$(".faq-q",x).setAttribute("aria-expanded","false")}); if(open){it.classList.add("open");b.setAttribute("aria-expanded","true");track("faq_open",b.textContent.trim().slice(0,40))}});
 
   /* showcase: built-in sample builds + anything uploaded from the dashboard */
