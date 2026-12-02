@@ -1703,7 +1703,7 @@ function initSite(){
   $$("[data-wa-display]").forEach(e=>e.textContent="+"+phoneDigits(CFG.whatsapp).replace(/^(\d{2})(\d{5})(\d+)/,"$1 $2 $3"));
   $$("[data-email-display]").forEach(e=>e.textContent=CFG.email);
   $("#yr").textContent=new Date().getFullYear();
-  document.title=CFG.brand+" — Website design for small businesses in India";
+  document.title=CFG.brand+(/^make4yu$/i.test(CFG.brand)?" (Make For You)":"")+" — Website design for small businesses in India";
   /* rotating word in the headline */
   const ROT=["portfolio","bakery's","café's","salon's","brand's","coaching","shop's"], rot=$("#rot"); let ri=0;
   const sizeRot=()=>{const w=$(".w",rot);rot.style.width=w.getBoundingClientRect().width+"px"};
