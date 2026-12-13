@@ -3,7 +3,8 @@
 // - The dashboard lists them and starts sample builds
 // - A build = a GitHub Actions run (.github/workflows/sample-build.yml) that runs Claude Code
 //   with the stunning-site-builder skill and uploads the finished index.html back here
-// - Finished samples are served at /s/<id>
+// - Finished samples are NOT published anywhere: the dashboard (logged in) can preview them
+//   and download the index.html. Nothing goes live on its own.
 
 const JSON_H = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_H });
@@ -211,7 +212,7 @@ async function jobSpec(id, req, env) {
   const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
   if (!j) return bad("not found", 404);
   const lead = j.lead_id ? parseLead(await env.DB.prepare("SELECT * FROM leads WHERE id=?").bind(j.lead_id).first()) : null;
-  return json({ ok: true, job: j, lead, brief: briefFor(lead), sample_url: `${env.PUBLIC_URL || new URL(req.url).origin}/s/${id}` });
+  return json({ ok: true, job: j, lead, brief: briefFor(lead) });
 }
 async function jobStatus(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -234,7 +235,7 @@ async function jobResult(id, req, env) {
   const t = now();
   await env.DB.prepare("UPDATE jobs SET status='done', stage='Sample ready', size=?, updated_at=?, finished_at=? WHERE id=?").bind(html.length, t, t, id).run();
   if (j.lead_id) await env.DB.prepare("UPDATE leads SET status = CASE WHEN status IN ('NEW','SAMPLING') THEN 'SAMPLE_READY' ELSE status END WHERE id=?").bind(j.lead_id).run();
-  return json({ ok: true, url: `${env.PUBLIC_URL || new URL(req.url).origin}/s/${id}` });
+  return json({ ok: true, size: html.length });
 }
 async function setLead(id, req, env) {
   const b = await req.json().catch(() => ({}));
@@ -248,17 +249,19 @@ async function delJob(id, env) {
   await env.DB.prepare("DELETE FROM jobs WHERE id=?").bind(id).run();
   return json({ ok: true });
 }
-async function serveSample(id, env) {
+// Private: only for the logged-in dashboard. ?download=1 saves it as index.html.
+async function sampleHtml(id, url, env) {
   const html = await env.SAMPLES.get("s:" + id);
-  if (!html) return new Response("<!doctype html><meta charset=utf-8><title>Not ready</title><body style='font:16px system-ui;padding:40px;background:#0b120f;color:#e6dac1'>This sample isn't ready yet. Check back in a few minutes.", { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-robots-tag": "noindex" } });
+  if (!html) return new Response("<!doctype html><meta charset=utf-8><title>Not ready</title><body style='font:16px system-ui;padding:40px;background:#0b120f;color:#e6dac1'>This sample isn't ready yet.", { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+  const h = { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "x-robots-tag": "noindex, nofollow", "x-frame-options": "SAMEORIGIN" };
+  if (url.searchParams.get("download")) h["content-disposition"] = 'attachment; filename="index.html"';
+  return new Response(html, { headers: h });
 }
 
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname, m = req.method;
     try {
-      if (p.startsWith("/s/")) return serveSample(decodeURIComponent(p.slice(3).replace(/\/(index\.html)?$/, "")), env);
       if (!p.startsWith("/api/")) return env.ASSETS.fetch(req);
       await ensureSchema(env);
 
@@ -284,6 +287,10 @@ export default {
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);
       if (p === "/api/jobs" && m === "GET") return listJobs(url, env);
       if (p === "/api/jobs" && m === "POST") return createJob(req, env);
+      if ((mm = p.match(/^\/api\/jobs\/([\w-]+)\/html$/)) && m === "GET") {
+        if (!(await isAuthed(req, env))) return bad("login", 401);
+        return sampleHtml(mm[1], url, env);
+      }
       if ((mm = p.match(/^\/api\/jobs\/([\w-]+)$/))) {
         if (m === "GET") return jobDetail(mm[1], env);
         if (m === "DELETE") return delJob(mm[1], env);

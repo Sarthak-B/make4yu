@@ -1,7 +1,8 @@
 name: Sample build (Claude Code)
 
 # Started by samplebuild.make4yu.com when you press "Make sample" or "Build sample".
-# Runs Claude Code with the stunning-site-builder skill (samplebuild/skill) and uploads index.html back.
+# Runs Claude Code with the stunning-site-builder skill (samplebuild/skill) and uploads index.html back to the
+# dashboard. It never deploys or publishes anything.
 # Repo secrets needed: BUILD_KEY (same as the Worker's), and CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`)
 # or ANTHROPIC_API_KEY. Optional repo variables: SAMPLEBUILD_URL, CLAUDE_MODEL, MAX_TURNS.
 on:

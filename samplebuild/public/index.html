@@ -44,7 +44,7 @@ a{color:inherit}
 .iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line-2);display:grid;place-items:center;transition:background .2s,border-color .2s}
 .iconbtn:hover{background:var(--surface-2)}
 .pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;font-size:.76rem;font-weight:600;white-space:nowrap}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:44px;padding:0 18px;border-radius:12px;font-weight:600;font-size:.92rem;white-space:nowrap;transition:transform .15s,background .2s,box-shadow .2s,opacity .2s}
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:9px;height:44px;padding:0 18px;border-radius:12px;font-weight:600;font-size:.92rem;white-space:nowrap;transition:transform .15s,background .2s,box-shadow .2s,opacity .2s}
 .btn:active{transform:scale(.97)}
 .btn-v{background:var(--violet);color:#fff;box-shadow:0 10px 24px -12px var(--violet)}
 .btn-v:hover{background:var(--violet-2)}
@@ -196,7 +196,7 @@ dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
 
   <main class="wrap">
     <div class="hello">
-      <div><h1>Leads in. <em>Samples out.</em></h1><p>Every business LeadScout finds shows up here. Tap <b>Make sample</b> and Claude builds their website with the stunning-site-builder skill.</p></div>
+      <div><h1>Leads in. <em>Samples out.</em></h1><p>Every business LeadScout finds shows up here. Tap <b>Make sample</b> and Claude builds their website with the stunning-site-builder skill. You get the <b>index.html</b>; nothing goes live on its own.</p></div>
       <div class="pill hide" id="setupWarn" style="background:var(--warm-t);color:var(--warm)"></div>
     </div>
 
@@ -253,9 +253,8 @@ dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
     <button class="iconbtn" id="prevClose" aria-label="Close preview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
     <b id="prevTitle"></b>
     <div class="seg"><button aria-pressed="true" data-dev="d">Desktop</button><button aria-pressed="false" data-dev="m">Phone</button></div>
-    <button class="btn btn-g btn-s" id="prevCopy">Copy link</button>
-    <a class="btn btn-g btn-s" id="prevOpen" target="_blank" rel="noopener">Open ↗</a>
-    <a class="btn btn-v btn-s hide" id="prevWa" target="_blank" rel="noopener">Send on WhatsApp</a>
+    <a class="btn btn-g btn-s" id="prevOpen" target="_blank" rel="noopener">Open full screen ↗</a>
+    <a class="btn btn-v btn-s" id="prevDl" download="index.html">Download index.html</a>
   </header>
   <div class="frame" id="frame"><iframe id="prevFrame" title="Sample preview"></iframe></div>
 </div></dialog>
@@ -280,8 +279,8 @@ function dur(a,b){if(!a)return"";const s=((b?Date.parse(b):Date.now())-Date.pars
 const WEB={NO_WEBSITE:"No website",SOCIAL_ONLY:"Social only",BROKEN:"Broken site",HAS_WEBSITE:"Has website",UNCHECKED:"Not checked"};
 const STATUS={NEW:"New",SAMPLING:"Building sample",SAMPLE_READY:"Sample ready",SENT:"Sample sent",REPLIED:"Replied",WON:"Won",LOST:"Lost"};
 function waNum(p){let d=String(p||"").replace(/\D/g,"");if(d.length===10)d="91"+d;if(d.length===11&&d[0]==="0")d="91"+d.slice(1);return d.length>=11?d:""}
-const sampleUrl=id=>location.origin+"/s/"+id;
-function waLink(lead,id){const n=waNum(lead&&lead.phone);if(!n)return"";const msg=`Hi ${lead.name} team! I'm from make4yu. I made a free sample website for your business, have a look: ${sampleUrl(id)}\n\nIf you like it, we can make it live for you in about a week. https://make4yu.com`;return"https://wa.me/"+n+"?text="+encodeURIComponent(msg)}
+const htmlUrl=id=>"/api/jobs/"+encodeURIComponent(id)+"/html";
+const dlUrl=id=>htmlUrl(id)+"?download=1";
 
 /* login */
 function showLogin(){$("#app").classList.add("hide");$("#login").classList.remove("hide");setTimeout(()=>$("#pw").focus(),50)}
@@ -377,7 +376,6 @@ function jobHtml(j){
   const lead=LEADS.find(l=>l.id===j.lead_id);
   const live=j.status==="running"||j.status==="queued";
   const st={queued:"Queued",running:"Building",done:"Ready",failed:"Failed"}[j.status]||j.status;
-  const wa=j.status==="done"&&lead?waLink(lead,j.id):"";
   return `<li class="job${live?" active":""}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
     ${live?`<div class="jstage"><span class="spin"></span>${esc(j.stage||"Working")}</div><div class="bar"><i></i></div>`:""}
@@ -385,7 +383,7 @@ function jobHtml(j){
     ${j.prompt&&!live?`<div class="jtime" style="color:var(--ink-2)">“${esc(j.prompt.slice(0,110))}${j.prompt.length>110?"…":""}”</div>`:""}
     <div class="jtime">${live?"Running "+dur(j.started_at||j.created_at):(j.finished_at?"Took "+dur(j.started_at||j.created_at,j.finished_at)+" · ":"")+ago(j.finished_at||j.created_at)}${j.size?" · "+(j.size/1048576).toFixed(1)+" MB":""}</div>
     <div class="jbtns">
-      ${j.status==="done"?`<button class="btn btn-v btn-s" data-view="${esc(j.id)}">Preview</button><button class="btn btn-g btn-s" data-copy="${esc(j.id)}">Copy link</button>${wa?`<a class="btn btn-g btn-s" href="${esc(wa)}" target="_blank" rel="noopener" data-sent="${esc(j.lead_id)}">WhatsApp</a>`:""}`:""}
+      ${j.status==="done"?`<button class="btn btn-v btn-s" data-view="${esc(j.id)}">Preview</button><a class="btn btn-g btn-s" href="${esc(dlUrl(j.id))}" download="index.html">Download index.html</a>`:""}
       ${j.status==="failed"?`<button class="btn btn-g btn-s" data-retry="${esc(j.id)}">Try again</button>`:""}
       ${j.run_url?`<a class="btn btn-g btn-s" href="${esc(j.run_url)}" target="_blank" rel="noopener">Run log ↗</a>`:""}
       ${!live?`<button class="btn btn-g btn-s" data-del="${esc(j.id)}" title="Delete">Delete</button>`:""}
@@ -399,12 +397,10 @@ function renderJobs(){
 }
 function wireJobBtns(root){
   root.addEventListener("click",async e=>{
-    const v=e.target.closest("[data-view]"),c=e.target.closest("[data-copy]"),r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]"),s=e.target.closest("[data-sent]");
+    const v=e.target.closest("[data-view]"),r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]");
     if(v&&root!==$("#leads")){preview(v.dataset.view)}
-    if(c){navigator.clipboard.writeText(sampleUrl(c.dataset.copy)).then(()=>toast("Link copied"))}
-    if(s){api("/api/leads/"+encodeURIComponent(s.dataset.sent),{method:"POST",body:{status:"SENT"}}).then(loadLeads)}
     if(r){const j=JOBS.find(x=>x.id===r.dataset.retry);if(j)makeSample(j.lead_id,j.prompt,r)}
-    if(d){if(!confirm("Delete this sample? Its link will stop working."))return;await api("/api/jobs/"+d.dataset.del,{method:"DELETE"});toast("Deleted");loadJobs();loadLeads()}
+    if(d){if(!confirm("Delete this sample? Download its index.html first if you want to keep it."))return;await api("/api/jobs/"+d.dataset.del,{method:"DELETE"});toast("Deleted");loadJobs();loadLeads()}
   });
 }
 wireJobBtns($("#jobs"));
@@ -417,13 +413,10 @@ async function loadJobs(){
 
 /* preview */
 function preview(id){
-  const j=JOBS.find(x=>x.id===id)||{title:"Sample"},lead=LEADS.find(l=>l.id===j.lead_id);
-  $("#prevTitle").textContent=j.title;$("#prevFrame").src="/s/"+id;$("#prevOpen").href="/s/"+id;
-  const wa=lead?waLink(lead,id):"";$("#prevWa").classList.toggle("hide",!wa);if(wa)$("#prevWa").href=wa;$("#prevWa").dataset.lead=lead?lead.id:"";
-  $("#prevCopy").onclick=()=>navigator.clipboard.writeText(sampleUrl(id)).then(()=>toast("Link copied"));
+  const j=JOBS.find(x=>x.id===id)||{title:"Sample"};
+  $("#prevTitle").textContent=j.title;$("#prevFrame").src=htmlUrl(id);$("#prevOpen").href=htmlUrl(id);$("#prevDl").href=dlUrl(id);
   $("#prevDlg").showModal();
 }
-$("#prevWa").onclick=e=>{const id=e.currentTarget.dataset.lead;if(id)api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:"SENT"}}).then(loadLeads)};
 $("#prevClose").onclick=()=>{$("#prevDlg").close();$("#prevFrame").src="about:blank"};
 $$(".seg button").forEach(b=>b.onclick=()=>{$$(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#frame").classList.toggle("m",b.dataset.dev==="m")});
 

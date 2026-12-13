@@ -52,7 +52,7 @@ Rules for this run:
 - Use real photos (download from images.unsplash.com as the skill explains) and check every photo.
 - If a phone number is given, use it for the call and WhatsApp buttons; otherwise use make4yu's number 916397988191.
 - Test it the way the skill says (Playwright, every viewport, both themes, no overflow, no script errors) and fix what you find.
-- Do NOT deploy, publish, commit, push or open pull requests. Do not touch files outside ${WORK} and ${skillDir}.
+- Do NOT deploy or publish the site anywhere (no Cloudflare, Vercel, Netlify, GitHub Pages, tunnels or file hosts), and do not commit, push or open pull requests. The skill's "Delivery and deploy" steps do not apply here: the only output is the index.html file. Do not touch files outside ${WORK} and ${skillDir}.
 - When ${OUT} is final, reply with one line: SAMPLE_DONE`;
 
 writeFileSync(join(WORK, "prompt.txt"), prompt);
@@ -126,4 +126,4 @@ if (!up.ok || !upj.ok) {
   process.exit(1);
 }
 await post("done", { stage: "Sample ready", log: log.join("\n") });
-console.log("Sample live at", upj.url);
+console.log("Sample uploaded to the dashboard (not published anywhere).");

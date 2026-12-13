@@ -1,8 +1,9 @@
 # Sample Builds — samplebuild.make4yu.com
 
 LeadScout leads land here. **Make sample** (or a free-text prompt) starts a GitHub Actions run that runs
-**Claude Code** with the **stunning-site-builder** skill, then the finished `index.html` is served at
-`https://samplebuild.make4yu.com/s/<id>` with preview, copy link and "Send on WhatsApp".
+**Claude Code** with the **stunning-site-builder** skill. The finished `index.html` is uploaded back to the
+dashboard, where you can preview it (desktop / phone) and **download index.html**. Nothing is ever
+deployed or published: samples are private to the logged-in dashboard.
 
 ```
 LeadScout ──POST /api/ingest──▶ Worker (D1: leads, jobs · KV: sample HTML) ◀── dashboard (public/index.html)
@@ -11,7 +12,7 @@ LeadScout ──POST /api/ingest──▶ Worker (D1: leads, jobs · KV: sample 
              .github/workflows/sample-build.yml → samplebuild/runner/run-build.mjs → claude -p (skill)
                                    │ progress → /api/runner/<id>/status · result → /api/runner/<id>/result
                                    ▼
-                         https://samplebuild.make4yu.com/s/<id>
+              dashboard: Preview · Download index.html (private, never published)
 ```
 
 ## Files
@@ -42,7 +43,7 @@ Make random keys with: `node -e "console.log(require('crypto').randomBytes(24).t
 ## API
 - `POST /api/ingest` (header `x-ingest-key`) — `{ "leads": [ LeadScout lead objects ] }`, upserts by `place_id`
 - `POST /api/jobs` (dashboard login) — `{ "lead_id": "…", "prompt": "optional extra brief" }` or `{ "prompt": "…" }`
-- `GET /s/<id>` — the finished sample (public, `noindex`)
+- `GET /api/jobs/<id>/html` (dashboard login) — the finished index.html; add `?download=1` to save it
 
 ## Local test
 ```
