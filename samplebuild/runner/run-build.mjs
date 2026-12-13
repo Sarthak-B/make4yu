@@ -1,0 +1,129 @@
+// Runs inside GitHub Actions (.github/workflows/sample-build.yml).
+// 1. asks samplebuild.make4yu.com what to build (job + lead)
+// 2. runs Claude Code headless with the stunning-site-builder skill
+// 3. streams progress back to the dashboard
+// 4. uploads out/index.html as the finished sample
+//
+// env: SAMPLEBUILD_URL, BUILD_KEY, JOB_ID, CLAUDE_MODEL (optional), MAX_TURNS (optional)
+import { spawn } from "node:child_process";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const BASE = (process.env.SAMPLEBUILD_URL || "https://samplebuild.make4yu.com").replace(/\/$/, "");
+const KEY = process.env.BUILD_KEY;
+const JOB = process.env.JOB_ID;
+const WORK = resolve(process.env.WORK_DIR || "build");
+const OUT = join(WORK, "out", "index.html");
+const RUN_URL = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : "";
+if (!KEY || !JOB) { console.error("BUILD_KEY and JOB_ID are required"); process.exit(1); }
+
+const H = { "x-build-key": KEY };
+async function post(status, extra = {}) {
+  try {
+    await fetch(`${BASE}/api/runner/${JOB}/status`, { method: "POST", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ status, run_url: RUN_URL, ...extra }) });
+  } catch (e) { console.log("status post failed:", e.message); }
+}
+
+const specRes = await fetch(`${BASE}/api/runner/${JOB}/spec`, { headers: H });
+if (!specRes.ok) { console.error("spec failed", specRes.status, await specRes.text()); process.exit(1); }
+const spec = await specRes.json();
+const { job, lead, brief } = spec;
+console.log("Building:", job.title);
+await post("running", { stage: "Starting Claude Code" });
+
+mkdirSync(join(WORK, "out"), { recursive: true });
+
+const skillDir = ".claude/skills/stunning-site-builder";
+const task = lead
+  ? `Build a sample website for this real local business so we can pitch it to them.\n\n${brief}` +
+    (job.prompt ? `\n\nExtra instructions from Arman (follow these first):\n${job.prompt}` : "")
+  : `Build a sample website from this brief:\n\n${job.prompt}`;
+
+const prompt = `You are building a make4yu sample website, unattended. Nobody will answer questions, so make confident decisions and keep going until the site is finished.
+
+FIRST read ${skillDir}/SKILL.md and ${skillDir}/references/studio-build.md in full, then follow the skill exactly (it is the "stunning-site-builder" skill). Use ${skillDir}/scripts/site_engine.py and copy structure from ${skillDir}/examples/.
+
+${task}
+
+Rules for this run:
+- Work only inside ${WORK}. Put your generator, images and scratch files in ${WORK}/src.
+- The ONLY deliverable is ONE fully self-contained HTML file (all images embedded) at ${OUT}. Keep it under 8 MB.
+- Use the business's real name. Never invent ratings, review counts, awards, degrees or years in business; only use facts given above, otherwise write neutral copy.
+- Use real photos (download from images.unsplash.com as the skill explains) and check every photo.
+- If a phone number is given, use it for the call and WhatsApp buttons; otherwise use make4yu's number 916397988191.
+- Test it the way the skill says (Playwright, every viewport, both themes, no overflow, no script errors) and fix what you find.
+- Do NOT deploy, publish, commit, push or open pull requests. Do not touch files outside ${WORK} and ${skillDir}.
+- When ${OUT} is final, reply with one line: SAMPLE_DONE`;
+
+writeFileSync(join(WORK, "prompt.txt"), prompt);
+
+const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions",
+  "--max-turns", String(process.env.MAX_TURNS || 400)];
+if (process.env.CLAUDE_MODEL) args.push("--model", process.env.CLAUDE_MODEL);
+
+const log = [];
+let stage = "Reading the skill", lastPost = 0, turns = 0;
+const push = line => { log.push(line); if (log.length > 60) log.shift(); console.log(line); };
+function describeTool(t) {
+  const i = t.input || {};
+  const f = s => String(s || "").replace(WORK + "/", "").replace(/^.*\.claude\/skills\/stunning-site-builder\//, "skill/");
+  switch (t.name) {
+    case "Read": return "Reading " + f(i.file_path);
+    case "Write": return "Writing " + f(i.file_path);
+    case "Edit": case "MultiEdit": return "Editing " + f(i.file_path);
+    case "WebSearch": return "Searching: " + String(i.query || "").slice(0, 80);
+    case "WebFetch": return "Opening " + String(i.url || "").replace(/^https?:\/\//, "").slice(0, 70);
+    case "Bash": {
+      const c = String(i.command || "");
+      if (/unsplash/.test(c)) return "Downloading photos";
+      if (/playwright|vshot|screenshot/i.test(c)) return "Testing on every screen size";
+      if (/PIL|Image\.|webp/i.test(c)) return "Cropping and compressing photos";
+      if (/python3? .*\.py/.test(c)) return "Building the page";
+      return "Running: " + (i.description || c.split("\n")[0]).slice(0, 80);
+    }
+    case "TodoWrite": case "TaskCreate": case "TaskUpdate": return "Planning";
+    case "Skill": return "Loading skill " + (i.skill || "");
+    default: return t.name;
+  }
+}
+
+const code = await new Promise(res => {
+  const cp = spawn("claude", args, { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  let buf = "";
+  cp.stdout.on("data", d => {
+    buf += d;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      let ev; try { ev = JSON.parse(line); } catch { push(line.slice(0, 300)); continue; }
+      if (ev.type === "assistant" && ev.message && Array.isArray(ev.message.content)) {
+        turns++;
+        for (const c of ev.message.content) {
+          if (c.type === "tool_use") { stage = describeTool(c); push("→ " + stage); }
+          else if (c.type === "text" && c.text.trim()) push(c.text.trim().slice(0, 400));
+        }
+      } else if (ev.type === "result") {
+        push(`Finished: ${ev.subtype || ""} · ${ev.num_turns || turns} turns${ev.total_cost_usd ? " · $" + ev.total_cost_usd.toFixed(2) : ""}`);
+      }
+      if (Date.now() - lastPost > 8000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n") }); }
+    }
+  });
+  cp.stderr.on("data", d => push(String(d).trim().slice(0, 400)));
+  cp.on("close", res);
+});
+
+if (!existsSync(OUT)) {
+  await post("failed", { stage: "No index.html was produced", error: `Claude Code exited with code ${code} without writing out/index.html. Open the run log for details.`, log: log.join("\n") });
+  process.exit(1);
+}
+const size = statSync(OUT).size;
+await post("running", { stage: `Uploading sample (${(size / 1048576).toFixed(1)} MB)`, log: log.join("\n") });
+const up = await fetch(`${BASE}/api/runner/${JOB}/result`, { method: "PUT", headers: { ...H, "content-type": "text/html; charset=utf-8" }, body: readFileSync(OUT) });
+const upj = await up.json().catch(() => ({}));
+if (!up.ok || !upj.ok) {
+  await post("failed", { stage: "Upload failed", error: upj.error || "Upload failed with " + up.status, log: log.join("\n") });
+  process.exit(1);
+}
+await post("done", { stage: "Sample ready", log: log.join("\n") });
+console.log("Sample live at", upj.url);

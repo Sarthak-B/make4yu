@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sample Builds · make4yu</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#0B120F">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238B5CF6'/%3E%3Cpath d='M18 44V22l14 13 14-13v22' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root,[data-theme="dark"]{
+  --bg:#0B120F;--bg-2:#0F1914;--surface:#131F19;--surface-2:#18271F;--raise:#1D2F26;
+  --ink:#E6DAC1;--ink-2:#B9B09C;--ink-3:#837C6E;--line:rgba(230,218,193,.1);--line-2:rgba(230,218,193,.18);
+  --violet:#8B5CF6;--violet-2:#A78BFA;--violet-ink:#fff;--vt:rgba(139,92,246,.14);
+  --hot:#FF7A59;--hot-t:rgba(255,122,89,.14);--warm:#F5B94A;--warm-t:rgba(245,185,74,.14);--cold:#7FB6D9;--cold-t:rgba(127,182,217,.14);
+  --ok:#3DDC97;--ok-t:rgba(61,220,151,.13);--err:#FF6B6B;--err-t:rgba(255,107,107,.13);
+  --shadow:0 30px 60px -30px rgba(0,0,0,.7);color-scheme:dark}
+[data-theme="light"]{
+  --bg:#F5F1E8;--bg-2:#EFE9DC;--surface:#FFFDF8;--surface-2:#F8F3E9;--raise:#FFFFFF;
+  --ink:#14211D;--ink-2:#4B5B55;--ink-3:#7D8B85;--line:rgba(20,33,29,.1);--line-2:rgba(20,33,29,.18);
+  --violet:#7C3AED;--violet-2:#6D28D9;--vt:rgba(124,58,237,.1);
+  --hot:#E0522F;--hot-t:rgba(224,82,47,.1);--warm:#B7791F;--warm-t:rgba(183,121,31,.12);--cold:#2B6CB0;--cold-t:rgba(43,108,176,.1);
+  --ok:#14915B;--ok-t:rgba(20,145,91,.1);--err:#D33A3A;--err-t:rgba(211,58,58,.1);
+  --shadow:0 30px 60px -30px rgba(40,30,10,.3);color-scheme:light}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{font:400 15px/1.5 "Instrument Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:-20% -10% auto auto;width:60vw;height:60vw;background:radial-gradient(closest-side,rgba(139,92,246,.16),transparent);pointer-events:none;z-index:0}
+h1,h2,h3{font-family:"Bricolage Grotesque",sans-serif;letter-spacing:-.02em;line-height:1.05}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+a{color:inherit}
+.wrap{position:relative;z-index:1;width:min(1480px,100% - 40px);margin:0 auto}
+/* top */
+.top{position:sticky;top:0;z-index:30;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:18px;height:68px}
+.brand{display:flex;align-items:center;gap:11px;text-decoration:none;white-space:nowrap}
+.brand i{width:34px;height:34px;border-radius:10px;background:var(--violet);display:grid;place-items:center}
+.brand b{font:800 1.15rem "Bricolage Grotesque";letter-spacing:-.02em}
+.brand small{display:block;font-size:.68rem;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3);margin-top:1px}
+.top .sp{flex:1}
+.iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line-2);display:grid;place-items:center;transition:background .2s,border-color .2s}
+.iconbtn:hover{background:var(--surface-2)}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;font-size:.76rem;font-weight:600;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:44px;padding:0 18px;border-radius:12px;font-weight:600;font-size:.92rem;white-space:nowrap;transition:transform .15s,background .2s,box-shadow .2s,opacity .2s}
+.btn:active{transform:scale(.97)}
+.btn-v{background:var(--violet);color:#fff;box-shadow:0 10px 24px -12px var(--violet)}
+.btn-v:hover{background:var(--violet-2)}
+.btn-g{border:1px solid var(--line-2);background:var(--surface)}
+.btn-g:hover{background:var(--surface-2)}
+.btn-s{height:36px;padding:0 13px;font-size:.84rem;border-radius:10px}
+.btn[disabled]{opacity:.5;pointer-events:none}
+/* layout */
+main{padding:26px 0 60px}
+.hello{display:flex;align-items:end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.hello h1{font-size:clamp(1.9rem,3.6vw,2.8rem);font-weight:800}
+.hello h1 em{font-style:normal;color:var(--violet-2)}
+.hello p{color:var(--ink-2);margin-top:6px;max-width:560px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:12px;margin-bottom:22px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 18px}
+.stat b{display:block;font:800 1.9rem/1 "Bricolage Grotesque";letter-spacing:-.03em}
+.stat span{font-size:.8rem;color:var(--ink-3)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:22px;align-items:start}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:22px}
+/* composer */
+.composer{padding:20px;margin-bottom:22px;position:relative;overflow:hidden}
+.composer::after{content:"";position:absolute;inset:0;border-radius:22px;padding:1px;background:linear-gradient(120deg,var(--violet),transparent 40%,transparent 70%,var(--violet-2));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none;opacity:.6}
+.composer h2{font-size:1.25rem;display:flex;align-items:center;gap:10px}
+.composer p{color:var(--ink-3);font-size:.86rem;margin:4px 0 12px}
+textarea,input[type=text],input[type=password],input[type=search],select{width:100%;background:var(--bg-2);border:1px solid var(--line-2);border-radius:14px;padding:12px 14px;outline:none;transition:border-color .2s,box-shadow .2s}
+textarea{resize:vertical;min-height:92px;line-height:1.5}
+textarea:focus,input:focus,select:focus{border-color:var(--violet);box-shadow:0 0 0 4px var(--vt)}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:7px 12px;border-radius:999px;border:1px solid var(--line-2);font-size:.8rem;color:var(--ink-2);transition:all .2s}
+.chip:hover{color:var(--ink);border-color:var(--ink-3)}
+.chip[aria-pressed="true"]{background:var(--vt);border-color:var(--violet);color:var(--ink)}
+/* filters + leads */
+.lhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 0;flex-wrap:wrap}
+.lhead h2{font-size:1.3rem}
+.filters{display:flex;gap:10px;padding:14px 20px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr))}
+.filters input[type=search],.filters select{min-width:0;width:100%}
+.leads{list-style:none;padding:0}
+.lead{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);transition:background .15s;cursor:pointer}
+.lead:hover{background:var(--surface-2)}
+.lead:last-child{border-bottom:0}
+.score{width:52px;height:52px;border-radius:15px;display:grid;place-items:center;font:800 1.15rem "Bricolage Grotesque";position:relative}
+.score small{position:absolute;bottom:-7px;font:700 .55rem "Instrument Sans";letter-spacing:.1em;padding:2px 6px;border-radius:999px;background:var(--bg)}
+.HOT{background:var(--hot-t);color:var(--hot)}.WARM{background:var(--warm-t);color:var(--warm)}.COLD{background:var(--cold-t);color:var(--cold)}
+.lname{font-weight:600;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lmeta{display:flex;gap:6px 12px;flex-wrap:wrap;font-size:.8rem;color:var(--ink-3);margin-top:3px}
+.lmeta span{display:inline-flex;align-items:center;gap:5px}
+.web{padding:2px 8px;border-radius:999px;font-size:.7rem;font-weight:600;letter-spacing:.02em}
+.w-NO_WEBSITE{background:var(--hot-t);color:var(--hot)}.w-SOCIAL_ONLY{background:var(--warm-t);color:var(--warm)}.w-BROKEN{background:var(--err-t);color:var(--err)}.w-HAS_WEBSITE{background:var(--ok-t);color:var(--ok)}.w-UNCHECKED{background:var(--line);color:var(--ink-3)}
+.lact{display:flex;gap:8px;align-items:center}
+.st{font-size:.74rem;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.st-running,.st-queued{background:var(--vt);color:var(--violet-2)}.st-done{background:var(--ok-t);color:var(--ok)}.st-failed{background:var(--err-t);color:var(--err)}
+.empty{padding:50px 24px;text-align:center;color:var(--ink-3)}
+.empty b{display:block;color:var(--ink);font:700 1.2rem "Bricolage Grotesque";margin-bottom:6px}
+.empty code{background:var(--bg-2);padding:2px 6px;border-radius:6px;font-size:.82rem}
+/* builds rail */
+.rail{position:sticky;top:90px}
+.rail .card{padding:6px 0 0;max-height:calc(100vh - 110px);display:flex;flex-direction:column}
+.rail h2{font-size:1.2rem;padding:14px 18px 10px;display:flex;justify-content:space-between;align-items:center}
+.jobs{list-style:none;padding:0 10px 10px;overflow:auto}
+.job{padding:14px 12px;border-radius:16px;border:1px solid transparent;transition:background .15s}
+.job+.job{margin-top:4px}
+.job:hover{background:var(--surface-2)}
+.job.active{border-color:var(--vt);background:linear-gradient(120deg,var(--vt),transparent 70%)}
+.jt{display:flex;justify-content:space-between;gap:10px;align-items:start}
+.jt b{min-width:0;font-weight:600;font-size:.95rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jstage{font-size:.8rem;color:var(--ink-2);margin-top:6px;display:flex;gap:8px;align-items:center}
+.jstage .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--violet);border-right-color:transparent;animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.bar{height:3px;border-radius:3px;background:var(--line);margin-top:10px;overflow:hidden}
+.bar i{display:block;height:100%;width:40%;background:linear-gradient(90deg,transparent,var(--violet),transparent);animation:slide 1.6s ease-in-out infinite}
+@keyframes slide{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
+.jtime{font-size:.72rem;color:var(--ink-3);margin-top:6px}
+.jbtns{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.jerr{font-size:.8rem;color:var(--err);margin-top:6px}
+/* dialogs */
+dialog{border:0;padding:0;background:transparent;color:inherit;max-width:none;max-height:none}
+dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
+.sheet{position:fixed;inset:0 0 0 auto;width:min(560px,100%);height:100%;margin:0 0 0 auto;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;animation:in .35s cubic-bezier(.2,.8,.2,1)}
+@keyframes in{from{transform:translateX(40px);opacity:0}}
+.sheet header{display:flex;justify-content:space-between;align-items:start;gap:14px;padding:22px 22px 16px;border-bottom:1px solid var(--line)}
+.sheet header h3{font-size:1.5rem}
+.sheet .body{padding:20px 22px;overflow:auto;flex:1}
+.sheet footer{padding:16px 22px;border-top:1px solid var(--line);display:grid;gap:10px}
+.kv{display:grid;grid-template-columns:120px 1fr;gap:8px 14px;font-size:.88rem}
+.kv dt{color:var(--ink-3)}.kv dd{word-break:break-word}
+.sec{margin-top:22px}
+.sec h4{font-size:.72rem;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3);margin-bottom:8px;font-weight:600}
+.sec ul{padding-left:18px;color:var(--ink-2);font-size:.9rem}
+.sec li+li{margin-top:4px}
+.prev{position:fixed;inset:0;margin:0;width:100%;height:100%;background:var(--bg);display:flex;flex-direction:column}
+.prev header{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.prev header b{font-weight:600;flex:1;min-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:12px;padding:3px}
+.seg button{padding:6px 12px;border-radius:9px;font-size:.82rem;color:var(--ink-2)}
+.seg button[aria-pressed="true"]{background:var(--vt);color:var(--ink)}
+.frame{flex:1;display:grid;place-items:center;overflow:auto;background:var(--bg-2);padding:16px}
+.frame iframe{width:100%;height:100%;border:0;border-radius:14px;background:#fff;box-shadow:var(--shadow);transition:width .35s cubic-bezier(.2,.8,.2,1)}
+.frame.m iframe{width:390px;max-width:100%}
+.login{min-height:100vh;display:grid;place-items:center;padding:24px;position:relative;z-index:1}
+.login form{width:min(420px,100%);padding:32px;display:grid;gap:14px}
+.login h1{font-size:2rem}
+.login p{color:var(--ink-2);font-size:.9rem}
+.err{color:var(--err);font-size:.85rem;min-height:1.2em}
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,30px);opacity:0;background:var(--ink);color:var(--bg);padding:11px 18px;border-radius:12px;font-weight:600;font-size:.88rem;transition:all .3s;z-index:100;pointer-events:none;max-width:calc(100% - 32px)}
+.toast.on{transform:translate(-50%,0);opacity:1}
+.hide{display:none!important}
+.mono{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:220px;overflow:auto;color:var(--ink-2)}
+@media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}.rail{position:static}.rail .card{max-height:none}}
+@media (max-width:1100px) and (min-width:641px){.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}.filters input[type=search]{grid-column:1/-1}}
+@media (max-width:640px){
+  .wrap{width:calc(100% - 24px)}
+  .top .wrap{height:60px;gap:10px}.brand small{display:none}
+  .stats{grid-template-columns:repeat(2,1fr);gap:10px}.stat{padding:13px 14px}.stat b{font-size:1.5rem}
+  .lead{grid-template-columns:44px minmax(0,1fr);padding:14px}
+  .score{width:44px;height:44px;border-radius:13px;font-size:1rem}
+  .lact{grid-column:1/-1;justify-content:flex-start}
+  .filters{padding:12px 14px;grid-template-columns:1fr 1fr}.filters input[type=search]{grid-column:1/-1}.lhead{padding:16px 14px 0}.composer{padding:16px}
+  .kv{grid-template-columns:96px 1fr}
+  .top .hide-m{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<section class="login hide" id="login">
+  <form class="card" id="loginForm">
+    <a class="brand"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l7 6.5L19 6v12"/></svg></i><span><b>make4yu</b><small>Sample builds</small></span></a>
+    <h1>Welcome back.</h1>
+    <p>Leads from LeadScout land here. One tap turns any of them into a sample website.</p>
+    <input type="password" id="pw" placeholder="Dashboard password" autocomplete="current-password" required>
+    <button class="btn btn-v" type="submit">Open dashboard</button>
+    <div class="err" id="loginErr"></div>
+  </form>
+</section>
+
+<div id="app" class="hide">
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l7 6.5L19 6v12"/></svg></i><span><b>make4yu</b><small>Sample builds</small></span></a>
+      <span class="sp"></span>
+      <span class="pill hide-m" id="sync" style="background:var(--ok-t);color:var(--ok)">● Live</span>
+      <button class="iconbtn" id="themeBtn" aria-label="Switch theme" title="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <button class="iconbtn" id="logoutBtn" aria-label="Log out" title="Log out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="hello">
+      <div><h1>Leads in. <em>Samples out.</em></h1><p>Every business LeadScout finds shows up here. Tap <b>Make sample</b> and Claude builds their website with the stunning-site-builder skill.</p></div>
+      <div class="pill hide" id="setupWarn" style="background:var(--warm-t);color:var(--warm)"></div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><b id="sTotal">0</b><span>leads</span></div>
+      <div class="stat"><b id="sHot" style="color:var(--hot)">0</b><span>hot leads</span></div>
+      <div class="stat"><b id="sNoweb">0</b><span>no proper website</span></div>
+      <div class="stat"><b id="sSampled" style="color:var(--violet-2)">0</b><span>with a sample</span></div>
+    </div>
+
+    <div class="grid">
+      <div>
+        <form class="card composer" id="composer">
+          <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--violet-2)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Build a sample from a prompt</h2>
+          <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
+          <textarea id="prompt" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
+          <div class="crow">
+            <div class="chips" id="ideas">
+              <button type="button" class="chip">Café in Dehradun</button>
+              <button type="button" class="chip">Homestay in Mussoorie</button>
+              <button type="button" class="chip">Coaching institute</button>
+              <button type="button" class="chip">Wedding photographer</button>
+            </div>
+            <button class="btn btn-v" type="submit" id="buildBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Build sample</button>
+          </div>
+        </form>
+
+        <section class="card">
+          <div class="lhead"><h2>Leads from LeadScout</h2><span class="pill" id="lastSync" style="color:var(--ink-3)"></span></div>
+          <div class="filters">
+            <input type="search" id="q" placeholder="Search name, category, city…">
+            <select id="fLabel" aria-label="Lead temperature"><option value="">All temperatures</option><option>HOT</option><option>WARM</option><option>COLD</option></select>
+            <select id="fWeb" aria-label="Website"><option value="">Any website</option><option value="NO_WEBSITE">No website</option><option value="SOCIAL_ONLY">Social only</option><option value="BROKEN">Broken site</option><option value="HAS_WEBSITE">Has a website</option></select>
+            <select id="fStatus" aria-label="Status"><option value="">Any status</option><option value="NEW">New</option><option value="SAMPLING">Building sample</option><option value="SAMPLE_READY">Sample ready</option><option value="SENT">Sample sent</option><option value="REPLIED">Replied</option><option value="WON">Won</option><option value="LOST">Lost</option></select>
+            <select id="fSort" aria-label="Sort"><option value="score">Best leads first</option><option value="new">Newest first</option></select>
+          </div>
+          <ul class="leads" id="leads"></ul>
+        </section>
+      </div>
+
+      <aside class="rail">
+        <div class="card">
+          <h2>Builds <span class="pill" id="activeCount" style="background:var(--vt);color:var(--violet-2)">0 running</span></h2>
+          <ul class="jobs" id="jobs"></ul>
+        </div>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<dialog id="leadDlg"><div class="sheet" id="leadSheet"></div></dialog>
+<dialog id="prevDlg"><div class="prev">
+  <header>
+    <button class="iconbtn" id="prevClose" aria-label="Close preview"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    <b id="prevTitle"></b>
+    <div class="seg"><button aria-pressed="true" data-dev="d">Desktop</button><button aria-pressed="false" data-dev="m">Phone</button></div>
+    <button class="btn btn-g btn-s" id="prevCopy">Copy link</button>
+    <a class="btn btn-g btn-s" id="prevOpen" target="_blank" rel="noopener">Open ↗</a>
+    <a class="btn btn-v btn-s hide" id="prevWa" target="_blank" rel="noopener">Send on WhatsApp</a>
+  </header>
+  <div class="frame" id="frame"><iframe id="prevFrame" title="Sample preview"></iframe></div>
+</div></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let LEADS=[],JOBS=[],ME=null,timerJobs,timerLeads;
+const S={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const theme=S.get("sb-theme");if(theme)document.documentElement.dataset.theme=theme;
+$("#themeBtn").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;S.set("sb-theme",t)};
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2600)}
+async function api(path,opt={}){
+  const r=await fetch(path,{credentials:"same-origin",headers:{"content-type":"application/json"},...opt,body:opt.body?JSON.stringify(opt.body):undefined});
+  const j=await r.json().catch(()=>({ok:false,error:"Server error "+r.status}));
+  if(r.status===401&&j.error==="login"){showLogin();throw new Error("login")}
+  return j;
+}
+function ago(t){if(!t)return"";const s=(Date.now()-Date.parse(t))/1e3;if(s<60)return"just now";if(s<3600)return Math.floor(s/60)+" min ago";if(s<86400)return Math.floor(s/3600)+" h ago";return Math.floor(s/86400)+" d ago"}
+function dur(a,b){if(!a)return"";const s=((b?Date.parse(b):Date.now())-Date.parse(a))/1e3;const m=Math.floor(s/60);return m?m+" min "+Math.floor(s%60)+" s":Math.floor(s)+" s"}
+const WEB={NO_WEBSITE:"No website",SOCIAL_ONLY:"Social only",BROKEN:"Broken site",HAS_WEBSITE:"Has website",UNCHECKED:"Not checked"};
+const STATUS={NEW:"New",SAMPLING:"Building sample",SAMPLE_READY:"Sample ready",SENT:"Sample sent",REPLIED:"Replied",WON:"Won",LOST:"Lost"};
+function waNum(p){let d=String(p||"").replace(/\D/g,"");if(d.length===10)d="91"+d;if(d.length===11&&d[0]==="0")d="91"+d.slice(1);return d.length>=11?d:""}
+const sampleUrl=id=>location.origin+"/s/"+id;
+function waLink(lead,id){const n=waNum(lead&&lead.phone);if(!n)return"";const msg=`Hi ${lead.name} team! I'm from make4yu. I made a free sample website for your business, have a look: ${sampleUrl(id)}\n\nIf you like it, we can make it live for you in about a week. https://make4yu.com`;return"https://wa.me/"+n+"?text="+encodeURIComponent(msg)}
+
+/* login */
+function showLogin(){$("#app").classList.add("hide");$("#login").classList.remove("hide");setTimeout(()=>$("#pw").focus(),50)}
+$("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";
+  const r=await fetch("/api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:$("#pw").value})}).then(r=>r.json()).catch(()=>({ok:false,error:"Network error"}));
+  if(!r.ok){$("#loginErr").textContent=r.error||"Wrong password";return}start()};
+$("#logoutBtn").onclick=async()=>{await fetch("/api/logout");location.reload()};
+
+/* leads */
+const fx=()=>new URLSearchParams({q:$("#q").value.trim(),label:$("#fLabel").value,web:$("#fWeb").value,status:$("#fStatus").value,sort:$("#fSort").value});
+async function loadLeads(){
+  const r=await api("/api/leads?"+fx());if(!r.ok)return;
+  LEADS=r.leads;const s=r.stats||{};renderJobs();
+  $("#sTotal").textContent=s.total||0;$("#sHot").textContent=s.hot||0;$("#sNoweb").textContent=s.noweb||0;$("#sSampled").textContent=s.sampled||0;
+  $("#lastSync").textContent=s.last?"Last lead "+ago(s.last):"";
+  renderLeads();
+}
+function jobOf(lead){return JOBS.find(j=>j.id===lead.last_job)}
+function renderLeads(){
+  const ul=$("#leads");
+  if(!LEADS.length){ul.innerHTML=`<li class="empty"><b>No leads yet</b>Run a search in LeadScout and the leads appear here automatically.<br>Or send them to <code>POST /api/ingest</code>.</li>`;return}
+  ul.innerHTML=LEADS.map(l=>{
+    const j=jobOf(l),js=j?j.status:l.job_status;
+    const lab=l.score_label||"COLD";
+    const action=js==="done"?`<button class="btn btn-g btn-s" data-view="${esc(l.last_job)}">View sample</button>`
+      :(js==="running"||js==="queued")?`<span class="st st-running">Building…</span>`
+      :`<button class="btn btn-v btn-s" data-make="${esc(l.id)}">Make sample</button>`;
+    return `<li class="lead" data-id="${esc(l.id)}">
+      <div class="score ${lab}">${l.lead_score||0}<small>${lab}</small></div>
+      <div style="min-width:0"><div class="lname">${esc(l.name)}</div>
+        <div class="lmeta"><span>${esc(l.category||"Business")}</span>${l.city?`<span>· ${esc(l.city)}</span>`:""}${l.rating?`<span>· ★ ${l.rating} (${l.review_count||0})</span>`:""}
+        <span class="web w-${esc(l.website_status||"UNCHECKED")}">${WEB[l.website_status]||esc(l.website_status)}</span>${l.status&&l.status!=="NEW"?`<span class="st ${l.status==="SAMPLE_READY"?"st-done":"st-queued"}">${STATUS[l.status]||esc(l.status)}</span>`:""}</div></div>
+      <div class="lact">${action}</div></li>`}).join("");
+}
+let qT;["#q"].forEach(s=>$(s).addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(loadLeads,250)}));
+["#fLabel","#fWeb","#fStatus","#fSort"].forEach(s=>$(s).addEventListener("change",loadLeads));
+$("#leads").addEventListener("click",e=>{
+  const mk=e.target.closest("[data-make]"),vw=e.target.closest("[data-view]"),li=e.target.closest(".lead");
+  if(mk){e.stopPropagation();makeSample(mk.dataset.make,"",mk);return}
+  if(vw){e.stopPropagation();preview(vw.dataset.view);return}
+  if(li)openLead(li.dataset.id);
+});
+
+/* lead sheet */
+function openLead(id){
+  const l=LEADS.find(x=>x.id===id);if(!l)return;const a=l.analysis||{},x=l.extra||{};
+  const jobs=JOBS.filter(j=>j.lead_id===id);
+  $("#leadSheet").innerHTML=`
+  <header><div><div class="lmeta" style="margin:0 0 6px"><span class="score ${l.score_label||"COLD"}" style="width:auto;height:auto;padding:3px 10px;border-radius:999px;font-size:.8rem">${l.lead_score||0} · ${esc(l.score_label||"COLD")}</span><span class="web w-${esc(l.website_status)}">${WEB[l.website_status]||""}</span></div>
+    <h3>${esc(l.name)}</h3><div class="lmeta">${esc(l.category||"")}${l.city?" · "+esc(l.city):""}</div></div>
+    <button class="iconbtn" data-close aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+  <div class="body">
+    <dl class="kv">
+      ${l.phone?`<dt>Phone</dt><dd><a href="tel:${esc(l.phone)}">${esc(l.phone)}</a></dd>`:""}
+      ${l.email?`<dt>Email</dt><dd><a href="mailto:${esc(l.email)}">${esc(l.email)}</a></dd>`:""}
+      ${l.address?`<dt>Address</dt><dd>${esc(l.address)}</dd>`:""}
+      ${l.rating?`<dt>Google</dt><dd>★ ${l.rating} from ${l.review_count||0} reviews</dd>`:""}
+      ${l.website_url?`<dt>Website</dt><dd><a href="${esc(l.website_url)}" target="_blank" rel="noopener">${esc(l.website_url)}</a></dd>`:""}
+      ${l.maps_url?`<dt>Maps</dt><dd><a href="${esc(l.maps_url)}" target="_blank" rel="noopener">Open in Google Maps ↗</a></dd>`:""}
+      <dt>Status</dt><dd><select id="leadStatus" style="padding:8px 12px">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===l.status?" selected":""}>${v}</option>`).join("")}</select></dd>
+    </dl>
+    ${a.suggestedPitchAngle?`<div class="sec"><h4>Pitch angle</h4><p style="color:var(--ink-2);font-size:.92rem">${esc(a.suggestedPitchAngle)}</p></div>`:""}
+    ${a.weaknesses&&a.weaknesses.length?`<div class="sec"><h4>Problems with their site</h4><ul>${a.weaknesses.slice(0,6).map(w=>`<li>${esc(w)}</li>`).join("")}</ul></div>`:""}
+    ${x.openingHours&&x.openingHours.length?`<div class="sec"><h4>Hours</h4><ul>${x.openingHours.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>`:""}
+    ${jobs.length?`<div class="sec"><h4>Samples for this lead</h4>${jobs.map(jobHtml).join("")}</div>`:""}
+  </div>
+  <footer>
+    <textarea id="leadPrompt" placeholder="Anything specific for this sample? e.g. Use a calm blue theme, highlight implants and Sunday hours. (optional)" style="min-height:76px"></textarea>
+    <button class="btn btn-v" id="leadMake"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>${jobs.some(j=>j.status==="done")?"Make another sample":"Make sample"}</button>
+  </footer>`;
+  const d=$("#leadDlg");d.showModal();
+  d.querySelector("[data-close]").onclick=()=>d.close();
+  $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&d.close());
+  $("#leadStatus").onchange=async e=>{await api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:e.target.value}});toast("Status updated");loadLeads()};
+  wireJobBtns(d.querySelector(".body"));
+}
+$("#leadDlg").addEventListener("click",e=>{if(e.target.id==="leadDlg")e.target.close()});
+
+/* builds */
+async function makeSample(leadId,prompt,btn){
+  if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML="Starting…"}
+  try{
+    const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt}});
+    if(!r.ok){toast(r.error||"Could not start");return false}
+    toast("Build started. Claude is on it.");await loadJobs();loadLeads();return true;
+  }catch(e){if(e.message!=="login")toast(e.message);return false}
+  finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
+}
+$("#composer").onsubmit=async e=>{e.preventDefault();const p=$("#prompt").value.trim();if(!p){$("#prompt").focus();return}
+  if(await makeSample(null,p,$("#buildBtn")))$("#prompt").value=""};
+$("#ideas").addEventListener("click",e=>{const c=e.target.closest(".chip");if(!c)return;$("#prompt").value="Sample website for a "+c.textContent.toLowerCase()+". Invent a good brand name, pick the right look, and make it stunning.";$("#prompt").focus()});
+function jobHtml(j){
+  const lead=LEADS.find(l=>l.id===j.lead_id);
+  const live=j.status==="running"||j.status==="queued";
+  const st={queued:"Queued",running:"Building",done:"Ready",failed:"Failed"}[j.status]||j.status;
+  const wa=j.status==="done"&&lead?waLink(lead,j.id):"";
+  return `<li class="job${live?" active":""}" data-job="${esc(j.id)}">
+    <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
+    ${live?`<div class="jstage"><span class="spin"></span>${esc(j.stage||"Working")}</div><div class="bar"><i></i></div>`:""}
+    ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
+    ${j.prompt&&!live?`<div class="jtime" style="color:var(--ink-2)">“${esc(j.prompt.slice(0,110))}${j.prompt.length>110?"…":""}”</div>`:""}
+    <div class="jtime">${live?"Running "+dur(j.started_at||j.created_at):(j.finished_at?"Took "+dur(j.started_at||j.created_at,j.finished_at)+" · ":"")+ago(j.finished_at||j.created_at)}${j.size?" · "+(j.size/1048576).toFixed(1)+" MB":""}</div>
+    <div class="jbtns">
+      ${j.status==="done"?`<button class="btn btn-v btn-s" data-view="${esc(j.id)}">Preview</button><button class="btn btn-g btn-s" data-copy="${esc(j.id)}">Copy link</button>${wa?`<a class="btn btn-g btn-s" href="${esc(wa)}" target="_blank" rel="noopener" data-sent="${esc(j.lead_id)}">WhatsApp</a>`:""}`:""}
+      ${j.status==="failed"?`<button class="btn btn-g btn-s" data-retry="${esc(j.id)}">Try again</button>`:""}
+      ${j.run_url?`<a class="btn btn-g btn-s" href="${esc(j.run_url)}" target="_blank" rel="noopener">Run log ↗</a>`:""}
+      ${!live?`<button class="btn btn-g btn-s" data-del="${esc(j.id)}" title="Delete">Delete</button>`:""}
+    </div></li>`;
+}
+function renderJobs(){
+  const ul=$("#jobs");
+  ul.innerHTML=JOBS.length?JOBS.map(jobHtml).join(""):`<li class="empty" style="padding:30px 10px"><b>No builds yet</b>Make a sample from a lead or a prompt.</li>`;
+  const n=JOBS.filter(j=>j.status==="running"||j.status==="queued").length;
+  $("#activeCount").textContent=n+" running";
+}
+function wireJobBtns(root){
+  root.addEventListener("click",async e=>{
+    const v=e.target.closest("[data-view]"),c=e.target.closest("[data-copy]"),r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]"),s=e.target.closest("[data-sent]");
+    if(v&&root!==$("#leads")){preview(v.dataset.view)}
+    if(c){navigator.clipboard.writeText(sampleUrl(c.dataset.copy)).then(()=>toast("Link copied"))}
+    if(s){api("/api/leads/"+encodeURIComponent(s.dataset.sent),{method:"POST",body:{status:"SENT"}}).then(loadLeads)}
+    if(r){const j=JOBS.find(x=>x.id===r.dataset.retry);if(j)makeSample(j.lead_id,j.prompt,r)}
+    if(d){if(!confirm("Delete this sample? Its link will stop working."))return;await api("/api/jobs/"+d.dataset.del,{method:"DELETE"});toast("Deleted");loadJobs();loadLeads()}
+  });
+}
+wireJobBtns($("#jobs"));
+async function loadJobs(){
+  const r=await api("/api/jobs");if(!r.ok)return;
+  const before=new Map(JOBS.map(j=>[j.id,j.status]));JOBS=r.jobs;renderJobs();
+  for(const j of JOBS)if(before.get(j.id)&&before.get(j.id)!==j.status&&(j.status==="done"||j.status==="failed")){toast(j.status==="done"?`“${j.title}” sample is ready`:`“${j.title}” build failed`);loadLeads()}
+  clearTimeout(timerJobs);timerJobs=setTimeout(loadJobs,JOBS.some(j=>j.status==="running"||j.status==="queued")?5000:20000);
+}
+
+/* preview */
+function preview(id){
+  const j=JOBS.find(x=>x.id===id)||{title:"Sample"},lead=LEADS.find(l=>l.id===j.lead_id);
+  $("#prevTitle").textContent=j.title;$("#prevFrame").src="/s/"+id;$("#prevOpen").href="/s/"+id;
+  const wa=lead?waLink(lead,id):"";$("#prevWa").classList.toggle("hide",!wa);if(wa)$("#prevWa").href=wa;$("#prevWa").dataset.lead=lead?lead.id:"";
+  $("#prevCopy").onclick=()=>navigator.clipboard.writeText(sampleUrl(id)).then(()=>toast("Link copied"));
+  $("#prevDlg").showModal();
+}
+$("#prevWa").onclick=e=>{const id=e.currentTarget.dataset.lead;if(id)api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:"SENT"}}).then(loadLeads)};
+$("#prevClose").onclick=()=>{$("#prevDlg").close();$("#prevFrame").src="about:blank"};
+$$(".seg button").forEach(b=>b.onclick=()=>{$$(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#frame").classList.toggle("m",b.dataset.dev==="m")});
+
+/* start */
+async function start(){
+  let me;try{me=await api("/api/me")}catch{return}
+  if(!me.ok)return;ME=me;
+  $("#login").classList.add("hide");$("#app").classList.remove("hide");
+  const miss=Object.entries(me.ready).filter(([,v])=>!v).map(([k])=>({github:"GITHUB_TOKEN",build:"BUILD_KEY",ingest:"INGEST_KEY"}[k]));
+  if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
+  await loadJobs();await loadLeads();
+  clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
+}
+start();
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+name: Sample build (Claude Code)
+
+# Started by samplebuild.make4yu.com when you press "Make sample" or "Build sample".
+# Runs Claude Code with the stunning-site-builder skill (samplebuild/skill) and uploads index.html back.
+# Repo secrets needed: BUILD_KEY (same as the Worker's), and CLAUDE_CODE_OAUTH_TOKEN (from `claude setup-token`)
+# or ANTHROPIC_API_KEY. Optional repo variables: SAMPLEBUILD_URL, CLAUDE_MODEL, MAX_TURNS.
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: "Sample build job id (from the dashboard)"
+        required: true
+
+run-name: "Sample build ${{ inputs.job_id }}"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    concurrency: { group: "sample-${{ inputs.job_id }}", cancel-in-progress: false }
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: samplebuild, sparse-checkout-cone-mode: true }
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+
+      - name: Install tools (Claude Code, Playwright, Pillow)
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          python -m pip install --quiet pillow playwright
+          python -m playwright install --with-deps chromium
+          sudo apt-get install -y -qq webp >/dev/null || true
+
+      - name: Put the skill where Claude Code finds it
+        run: |
+          mkdir -p .claude/skills
+          cp -r samplebuild/skill/stunning-site-builder .claude/skills/
+
+      - name: Build the sample
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          BUILD_KEY: ${{ secrets.BUILD_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          SAMPLEBUILD_URL: ${{ vars.SAMPLEBUILD_URL || 'https://samplebuild.make4yu.com' }}
+          CLAUDE_MODEL: ${{ vars.CLAUDE_MODEL }}
+          MAX_TURNS: ${{ vars.MAX_TURNS }}
+          WORK_DIR: ${{ github.workspace }}/build
+        run: node samplebuild/runner/run-build.mjs
+
+      - name: Report a crash to the dashboard
+        if: failure()
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          BUILD_KEY: ${{ secrets.BUILD_KEY }}
+          SAMPLEBUILD_URL: ${{ vars.SAMPLEBUILD_URL || 'https://samplebuild.make4yu.com' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl -s -X POST "$SAMPLEBUILD_URL/api/runner/$JOB_ID/status" -H "x-build-key: $BUILD_KEY" -H "content-type: application/json" \
+            -d "{\"status\":\"failed\",\"error\":\"The GitHub run stopped before the sample was ready. Open the run log.\",\"run_url\":\"$RUN_URL\"}" || true
+
+      - name: Keep the files for 7 days
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sample-${{ inputs.job_id }}
+          path: |
+            build/out/index.html
+            build/prompt.txt
+          retention-days: 7
+          if-no-files-found: ignore

@@ -1,0 +1,296 @@
+// samplebuild.make4yu.com
+// - LeadScout pushes leads here (POST /api/ingest, header x-ingest-key)
+// - The dashboard lists them and starts sample builds
+// - A build = a GitHub Actions run (.github/workflows/sample-build.yml) that runs Claude Code
+//   with the stunning-site-builder skill and uploads the finished index.html back here
+// - Finished samples are served at /s/<id>
+
+const JSON_H = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: JSON_H });
+const bad = (msg, status = 400) => json({ ok: false, error: msg }, status);
+const now = () => new Date().toISOString();
+const rid = (n = 10) => {
+  const a = "abcdefghijkmnpqrstuvwxyz23456789", b = crypto.getRandomValues(new Uint8Array(n));
+  return Array.from(b, x => a[x % a.length]).join("");
+};
+const slugify = s => String(s || "").toLowerCase().normalize("NFKD").replace(/[^\w\s-]/g, "").trim().replace(/[\s_]+/g, "-").replace(/-+/g, "-").slice(0, 40);
+
+const SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS leads (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL, category TEXT, address TEXT, city TEXT, phone TEXT, email TEXT,
+    rating REAL, review_count INTEGER, maps_url TEXT, website_url TEXT, website_status TEXT,
+    lead_score INTEGER DEFAULT 0, score_label TEXT, source TEXT, search_query TEXT,
+    analysis TEXT, extra TEXT, status TEXT DEFAULT 'NEW', notes TEXT, last_job TEXT,
+    created_at TEXT, updated_at TEXT)`,
+  `CREATE INDEX IF NOT EXISTS leads_score ON leads(lead_score DESC)`,
+  `CREATE INDEX IF NOT EXISTS leads_updated ON leads(updated_at DESC)`,
+  `CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY, lead_id TEXT, title TEXT, prompt TEXT, status TEXT, stage TEXT, log TEXT,
+    run_url TEXT, size INTEGER, error TEXT, created_at TEXT, updated_at TEXT, started_at TEXT, finished_at TEXT)`,
+  `CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS jobs_lead ON jobs(lead_id)`,
+];
+let schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady) return;
+  await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
+  schemaReady = true;
+}
+
+// ---------- auth ----------
+const enc = new TextEncoder();
+async function hmac(key, msg) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(key), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", k, enc.encode(msg));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/[+/=]/g, c => ({ "+": "-", "/": "_", "=": "" }[c]));
+}
+function safeEq(a, b) {
+  a = String(a || ""); b = String(b || "");
+  if (!a || a.length !== b.length) return false;
+  let r = 0; for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+const sessionKey = env => "sb-session|" + (env.DASH_PASSWORD || "") + "|" + (env.BUILD_KEY || "");
+async function makeSession(env) {
+  const exp = Date.now() + 30 * 864e5;
+  return exp + "." + await hmac(sessionKey(env), "s" + exp);
+}
+async function isAuthed(req, env) {
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)sb=([^;]+)/);
+  if (!m) return false;
+  const [exp, sig] = decodeURIComponent(m[1]).split(".");
+  if (!exp || +exp < Date.now()) return false;
+  return safeEq(sig, await hmac(sessionKey(env), "s" + exp));
+}
+const keyOk = (req, secret) => !!secret && safeEq(req.headers.get("x-api-key") || req.headers.get("x-ingest-key") || req.headers.get("x-build-key") || "", secret);
+
+// ---------- leads ----------
+const STATES = /^(india|andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi|new delhi|chandigarh|jammu and kashmir|ladakh|puducherry|usa|united states|uk|united kingdom|uae|canada|australia)$/i;
+function cityFrom(addr) {
+  const parts = String(addr || "").split(",").map(s => s.replace(/\b\d{5,6}\b/g, "").trim()).filter(p => p && !STATES.test(p) && !/^[A-Z]{2}$/.test(p) && !/^\d+$/.test(p));
+  return parts.length ? parts[parts.length - 1] : "";
+}
+function normLead(l) {
+  const id = String(l.place_id || l.placeId || l.id || l._id || "").slice(0, 200) || ("lead_" + slugify(l.name) + "_" + slugify(l.address).slice(0, 20));
+  const a = l.analysis || null;
+  const extra = {
+    openingHours: l.openingHours || [], lat: l.lat, lng: l.lng, sourceUrl: l.sourceUrl, intentSignal: l.intentSignal,
+    country: l.country, pitch: l.pitchPlaybook ? {
+      summary: l.pitchPlaybook.summary, openingHook: l.pitchPlaybook.openingHook,
+      valueProposition: l.pitchPlaybook.valueProposition, firstMessage: l.pitchPlaybook.firstMessage,
+    } : undefined,
+    pipelineStatus: l.pipelineStatus,
+  };
+  return {
+    id, name: String(l.name || "").slice(0, 200), category: l.category || "", address: l.address || "",
+    city: l.city || cityFrom(l.address), phone: l.phone || "", email: l.email || "",
+    rating: typeof l.rating === "number" ? l.rating : null, review_count: l.reviewCount ?? l.review_count ?? null,
+    maps_url: l.mapsUrl || l.maps_url || "", website_url: l.websiteUrl || l.website_url || "",
+    website_status: l.websiteStatus || l.website_status || "UNCHECKED",
+    lead_score: Math.round(l.leadScore ?? l.lead_score ?? 0), score_label: l.scoreLabel || l.score_label || "",
+    source: l.source || "", search_query: l.searchQuery || l.search_query || "",
+    analysis: a ? JSON.stringify({
+      overallScore: a.overallScore, strengths: a.strengths, weaknesses: a.weaknesses, designImpression: a.designImpression,
+      seoIssues: a.seoIssues, conversionIssues: a.conversionIssues, quickWins: a.quickWins,
+      suggestedPitchAngle: a.suggestedPitchAngle, pageSpeed: a.pageSpeed,
+    }) : null,
+    extra: JSON.stringify(extra),
+  };
+}
+async function ingest(req, env) {
+  if (!keyOk(req, env.INGEST_KEY)) return bad("bad ingest key", 401);
+  let body; try { body = await req.json(); } catch { return bad("send JSON"); }
+  const list = (Array.isArray(body) ? body : body.leads || (body.lead ? [body.lead] : [])).filter(l => l && l.name);
+  if (!list.length) return json({ ok: true, saved: 0 });
+  const t = now();
+  const sql = `INSERT INTO leads (id,name,category,address,city,phone,email,rating,review_count,maps_url,website_url,website_status,
+      lead_score,score_label,source,search_query,analysis,extra,status,created_at,updated_at)
+    VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,'NEW',?19,?19)
+    ON CONFLICT(id) DO UPDATE SET name=excluded.name, category=excluded.category, address=excluded.address, city=excluded.city,
+      phone=COALESCE(NULLIF(excluded.phone,''),leads.phone), email=COALESCE(NULLIF(excluded.email,''),leads.email),
+      rating=excluded.rating, review_count=excluded.review_count, maps_url=excluded.maps_url, website_url=excluded.website_url,
+      website_status=excluded.website_status, lead_score=excluded.lead_score, score_label=excluded.score_label,
+      source=excluded.source, search_query=excluded.search_query,
+      analysis=COALESCE(excluded.analysis, leads.analysis), extra=excluded.extra, updated_at=excluded.updated_at`;
+  const stmts = list.slice(0, 500).map(normLead).map(d => env.DB.prepare(sql).bind(
+    d.id, d.name, d.category, d.address, d.city, d.phone, d.email, d.rating, d.review_count, d.maps_url, d.website_url,
+    d.website_status, d.lead_score, d.score_label, d.source, d.search_query, d.analysis, d.extra, t));
+  for (let i = 0; i < stmts.length; i += 50) await env.DB.batch(stmts.slice(i, i + 50));
+  return json({ ok: true, saved: stmts.length });
+}
+const parseLead = r => r && ({ ...r, analysis: r.analysis ? JSON.parse(r.analysis) : null, extra: r.extra ? JSON.parse(r.extra) : {} });
+
+async function listLeads(url, env) {
+  const q = url.searchParams, where = [], args = [];
+  const s = (q.get("q") || "").trim();
+  if (s) { where.push("(name LIKE ? OR category LIKE ? OR address LIKE ? OR search_query LIKE ?)"); const v = "%" + s + "%"; args.push(v, v, v, v); }
+  if (q.get("label")) { where.push("score_label = ?"); args.push(q.get("label")); }
+  if (q.get("web")) { where.push("website_status = ?"); args.push(q.get("web")); }
+  if (q.get("status")) { where.push("status = ?"); args.push(q.get("status")); }
+  const order = q.get("sort") === "new" ? "updated_at DESC" : "lead_score DESC, review_count DESC";
+  const limit = Math.min(500, +q.get("limit") || 300);
+  const sql = `SELECT l.*, j.status AS job_status, j.stage AS job_stage FROM leads l LEFT JOIN jobs j ON j.id = l.last_job
+    ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`;
+  const { results } = await env.DB.prepare(sql).bind(...args).all();
+  const stats = await env.DB.prepare(`SELECT COUNT(*) total, SUM(score_label='HOT') hot, SUM(website_status IN ('NO_WEBSITE','SOCIAL_ONLY')) noweb,
+    SUM(last_job IS NOT NULL) sampled, MAX(updated_at) last FROM leads`).first();
+  return json({ ok: true, leads: results.map(parseLead), stats });
+}
+
+// ---------- jobs ----------
+function briefFor(lead) {
+  if (!lead) return "";
+  const a = lead.analysis || {}, x = lead.extra || {};
+  const lines = [
+    `Business name: ${lead.name}`,
+    lead.category && `Category: ${lead.category}`,
+    lead.address && `Address: ${lead.address}`,
+    lead.city && `City: ${lead.city}`,
+    lead.phone && `Phone (use for call and WhatsApp buttons): ${lead.phone}`,
+    lead.email && `Email: ${lead.email}`,
+    lead.rating && `Google rating: ${lead.rating}★ from ${lead.review_count || 0} reviews (only state this exact figure)`,
+    lead.maps_url && `Google Maps: ${lead.maps_url}`,
+    `Current website: ${lead.website_status === "NO_WEBSITE" ? "none" : (lead.website_url || lead.website_status)}`,
+    x.openingHours?.length && `Opening hours: ${x.openingHours.join("; ")}`,
+    a.weaknesses?.length && `Problems with their current site: ${a.weaknesses.slice(0, 6).join("; ")}`,
+    a.suggestedPitchAngle && `Pitch angle: ${a.suggestedPitchAngle}`,
+  ];
+  return lines.filter(Boolean).join("\n");
+}
+async function dispatch(env, jobId) {
+  if (env.DRY_RUN === "1") return; // local testing: don't call GitHub
+  if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN secret is not set on the Worker");
+  const r = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/${env.GITHUB_WORKFLOW}/dispatches`, {
+    method: "POST",
+    headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "user-agent": "samplebuild", "x-github-api-version": "2022-11-28", "content-type": "application/json" },
+    body: JSON.stringify({ ref: env.GITHUB_REF || "main", inputs: { job_id: jobId } }),
+  });
+  if (r.status !== 204 && r.status !== 200) throw new Error("GitHub said " + r.status + ": " + (await r.text()).slice(0, 300));
+}
+async function createJob(req, env) {
+  let body = {}; try { body = await req.json(); } catch {}
+  const prompt = String(body.prompt || "").trim().slice(0, 4000);
+  let lead = null;
+  if (body.lead_id) {
+    lead = parseLead(await env.DB.prepare("SELECT * FROM leads WHERE id = ?").bind(body.lead_id).first());
+    if (!lead) return bad("lead not found", 404);
+  } else if (!prompt) return bad("write a prompt or pick a lead");
+  const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
+  const id = (slugify(title) || "sample") + "-" + rid(6);
+  const t = now();
+  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?)`)
+    .bind(id, lead ? lead.id : null, title, prompt, t, t).run();
+  if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
+  try { await dispatch(env, id); }
+  catch (e) {
+    await env.DB.prepare("UPDATE jobs SET status='failed', error=?, stage='Could not start', updated_at=? WHERE id=?").bind(String(e.message || e), now(), id).run();
+    return json({ ok: false, error: String(e.message || e), id }, 502);
+  }
+  return json({ ok: true, id });
+}
+async function listJobs(url, env) {
+  const lead = url.searchParams.get("lead");
+  const { results } = await (lead
+    ? env.DB.prepare("SELECT id,lead_id,title,prompt,status,stage,run_url,size,error,created_at,updated_at,started_at,finished_at FROM jobs WHERE lead_id=? ORDER BY created_at DESC LIMIT 50").bind(lead)
+    : env.DB.prepare("SELECT id,lead_id,title,prompt,status,stage,run_url,size,error,created_at,updated_at,started_at,finished_at FROM jobs ORDER BY created_at DESC LIMIT 100")).all();
+  // a run that stopped reporting for 25 minutes is treated as failed
+  const stale = Date.now() - 25 * 60e3;
+  for (const j of results) if ((j.status === "running" || j.status === "queued") && Date.parse(j.updated_at) < stale && Date.parse(j.created_at) < Date.now() - 30 * 60e3) {
+    j.status = "failed"; j.error = j.error || "The build stopped reporting. Open the GitHub run to see why.";
+    await env.DB.prepare("UPDATE jobs SET status='failed', error=? WHERE id=?").bind(j.error, j.id).run();
+  }
+  return json({ ok: true, jobs: results });
+}
+async function jobDetail(id, env) {
+  const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
+  return j ? json({ ok: true, job: j }) : bad("not found", 404);
+}
+// called by the GitHub runner
+async function jobSpec(id, req, env) {
+  if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
+  const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
+  if (!j) return bad("not found", 404);
+  const lead = j.lead_id ? parseLead(await env.DB.prepare("SELECT * FROM leads WHERE id=?").bind(j.lead_id).first()) : null;
+  return json({ ok: true, job: j, lead, brief: briefFor(lead), sample_url: `${env.PUBLIC_URL || new URL(req.url).origin}/s/${id}` });
+}
+async function jobStatus(id, req, env) {
+  if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
+  const b = await req.json().catch(() => ({}));
+  const st = ["queued", "running", "done", "failed"].includes(b.status) ? b.status : "running";
+  const t = now();
+  await env.DB.prepare(`UPDATE jobs SET status=?, stage=COALESCE(?,stage), log=COALESCE(?,log), run_url=COALESCE(?,run_url), error=COALESCE(error,?),
+      updated_at=?, started_at=COALESCE(started_at, CASE WHEN ?='running' THEN ? END), finished_at=CASE WHEN ? IN ('done','failed') THEN ? ELSE finished_at END WHERE id=?`)
+    .bind(st, b.stage ? String(b.stage).slice(0, 300) : null, b.log ? String(b.log).slice(-6000) : null, b.run_url || null, b.error ? String(b.error).slice(0, 1000) : null,
+      t, st, t, st, t, id).run();
+  return json({ ok: true });
+}
+async function jobResult(id, req, env) {
+  if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
+  const j = await env.DB.prepare("SELECT id, lead_id FROM jobs WHERE id=?").bind(id).first();
+  if (!j) return bad("not found", 404);
+  const html = await req.text();
+  if (!/<html[\s>]/i.test(html)) return bad("that is not an HTML page");
+  await env.SAMPLES.put("s:" + id, html, { metadata: { size: html.length, at: now() } });
+  const t = now();
+  await env.DB.prepare("UPDATE jobs SET status='done', stage='Sample ready', size=?, updated_at=?, finished_at=? WHERE id=?").bind(html.length, t, t, id).run();
+  if (j.lead_id) await env.DB.prepare("UPDATE leads SET status = CASE WHEN status IN ('NEW','SAMPLING') THEN 'SAMPLE_READY' ELSE status END WHERE id=?").bind(j.lead_id).run();
+  return json({ ok: true, url: `${env.PUBLIC_URL || new URL(req.url).origin}/s/${id}` });
+}
+async function setLead(id, req, env) {
+  const b = await req.json().catch(() => ({}));
+  const ok = ["NEW", "SAMPLING", "SAMPLE_READY", "SENT", "REPLIED", "WON", "LOST"];
+  if (b.status && !ok.includes(b.status)) return bad("unknown status");
+  await env.DB.prepare("UPDATE leads SET status=COALESCE(?,status), notes=COALESCE(?,notes) WHERE id=?").bind(b.status || null, b.notes ?? null, id).run();
+  return json({ ok: true });
+}
+async function delJob(id, env) {
+  await env.SAMPLES.delete("s:" + id);
+  await env.DB.prepare("DELETE FROM jobs WHERE id=?").bind(id).run();
+  return json({ ok: true });
+}
+async function serveSample(id, env) {
+  const html = await env.SAMPLES.get("s:" + id);
+  if (!html) return new Response("<!doctype html><meta charset=utf-8><title>Not ready</title><body style='font:16px system-ui;padding:40px;background:#0b120f;color:#e6dac1'>This sample isn't ready yet. Check back in a few minutes.", { status: 404, headers: { "content-type": "text/html; charset=utf-8" } });
+  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=60", "x-robots-tag": "noindex" } });
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), p = url.pathname, m = req.method;
+    try {
+      if (p.startsWith("/s/")) return serveSample(decodeURIComponent(p.slice(3).replace(/\/(index\.html)?$/, "")), env);
+      if (!p.startsWith("/api/")) return env.ASSETS.fetch(req);
+      await ensureSchema(env);
+
+      if (p === "/api/ingest" && m === "POST") return ingest(req, env);
+      let mm;
+      if ((mm = p.match(/^\/api\/runner\/([\w-]+)\/(spec|status|result)$/))) {
+        if (mm[2] === "spec" && m === "GET") return jobSpec(mm[1], req, env);
+        if (mm[2] === "status" && m === "POST") return jobStatus(mm[1], req, env);
+        if (mm[2] === "result" && m === "PUT") return jobResult(mm[1], req, env);
+      }
+      if (p === "/api/login" && m === "POST") {
+        const b = await req.json().catch(() => ({}));
+        if (!env.DASH_PASSWORD) return bad("Set the DASH_PASSWORD secret on the Worker first", 500);
+        if (!safeEq(b.password, env.DASH_PASSWORD)) return bad("Wrong password", 401);
+        return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": `sb=${encodeURIComponent(await makeSession(env))}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax` } });
+      }
+      if (p === "/api/logout") return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": "sb=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" } });
+
+      // everything below needs the dashboard login (or the ingest key, for scripts)
+      if (!(await isAuthed(req, env)) && !keyOk(req, env.INGEST_KEY)) return bad("login", 401);
+      if (p === "/api/me") return json({ ok: true, repo: env.GITHUB_REPO, ready: { github: !!env.GITHUB_TOKEN, build: !!env.BUILD_KEY, ingest: !!env.INGEST_KEY } });
+      if (p === "/api/leads" && m === "GET") return listLeads(url, env);
+      if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);
+      if (p === "/api/jobs" && m === "GET") return listJobs(url, env);
+      if (p === "/api/jobs" && m === "POST") return createJob(req, env);
+      if ((mm = p.match(/^\/api\/jobs\/([\w-]+)$/))) {
+        if (m === "GET") return jobDetail(mm[1], env);
+        if (m === "DELETE") return delJob(mm[1], env);
+      }
+      return bad("not found", 404);
+    } catch (e) {
+      return bad(String(e && e.message || e), 500);
+    }
+  },
+};
