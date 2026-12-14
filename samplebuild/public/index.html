@@ -421,17 +421,36 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* Claude picker */
-.cpick{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.cpick>small{font-size:.78rem;color:var(--ink-2);margin-right:2px}
-.cbtn{display:inline-flex;align-items:center;gap:8px;padding:7px 12px 7px 9px;border-radius:12px;border:1px solid var(--line-2);background:var(--bg-2);font-size:.82rem;transition:all .25s var(--ease,ease);position:relative}
-.cbtn:hover{border-color:color-mix(in srgb,var(--violet) 50%,var(--line-2))}
-.cbtn .cav{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:.7rem;font-weight:800;background:var(--surface-2);color:var(--ink-2);transition:all .25s}
-.cbtn small{color:var(--ink-2);font-size:.72rem}
-.cbtn[aria-checked="true"]{border-color:var(--violet);background:var(--vt);box-shadow:0 0 0 3px var(--vt)}
-.cbtn[aria-checked="true"] .cav{background:var(--violet);color:#fff;transform:rotate(-6deg) scale(1.05)}
-.cbtn .busy{width:7px;height:7px;border-radius:50%;background:var(--violet-2);box-shadow:0 0 0 0 var(--violet-2);animation:pulse 1.6s infinite}
-@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--violet-2) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.bbar{display:flex;align-items:center;justify-content:space-between;gap:12px 18px;flex-wrap:wrap;margin-top:12px;padding:8px 8px 8px 14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--bg-2) 70%,transparent)}
+.bbar[hidden]{display:none}
+.bb-l{display:flex;align-items:center;gap:12px;min-width:0}
+.bb-k{font-size:.68rem;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3,var(--ink-2));font-weight:700;white-space:nowrap}
+.cseg{position:relative;display:inline-flex;gap:2px;padding:4px;border-radius:13px;background:var(--bg);border:1px solid var(--line);isolation:isolate;max-width:100%;overflow-x:auto;scrollbar-width:none}
+.cseg::-webkit-scrollbar{display:none}
+.cseg .knob{position:absolute;z-index:-1;top:4px;bottom:4px;left:0;border-radius:9px;background:linear-gradient(135deg,var(--violet),color-mix(in srgb,var(--violet) 70%,#C084FC));box-shadow:0 6px 18px -8px var(--violet);transition:transform .45s cubic-bezier(.3,1.3,.5,1),width .45s cubic-bezier(.3,1.3,.5,1)}
+.cseg.noanim .knob{transition:none}
+.cbtn{position:relative;display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:9px;font-size:.82rem;font-weight:600;color:var(--ink-2);white-space:nowrap;transition:color .3s}
+.cbtn:hover{color:var(--ink)}
+.cbtn[aria-checked="true"]{color:#fff}
+.cbtn .dot{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 2px color-mix(in srgb,var(--ok) 25%,transparent);flex:none}
+.cbtn[aria-checked="true"] .dot{background:#fff;box-shadow:0 0 0 2px rgba(255,255,255,.25)}
+.cbtn .dot.busy{background:var(--warm,#F5B454);animation:pulse 1.6s infinite}
+.cbtn:focus-visible{outline:2px solid var(--violet-2);outline-offset:1px}
+.qx{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.qi{display:flex;align-items:center;gap:8px;font-size:.78rem;color:var(--ink-2);white-space:nowrap}
+.qi b{color:var(--ink);font-variant-numeric:tabular-nums;font-weight:700}
+.qdots{display:inline-flex;gap:3px}
+.qdots i{width:8px;height:8px;border-radius:3px;background:var(--violet);transition:background .3s,transform .3s}
+.qdots i.u{background:var(--line-2)}
+.qbar{width:64px;height:6px;border-radius:99px;background:var(--line-2);overflow:hidden}
+.qbar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--violet),var(--violet-2));transition:width .8s var(--ease,ease)}
+.qi.out,.qi.out b{color:var(--err)}.qi.out .qbar i,.qi.out .qdots i{background:var(--err)}
+.qlock{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;background:var(--vt);color:var(--violet-2)}
+.pc .cseg{width:100%}.pc .cbtn{flex:1;justify-content:center}
+#passPick{display:grid;gap:8px}#passPick[hidden]{display:none}
 .jclaude{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;color:var(--ink-2);padding:2px 8px;border-radius:99px;background:var(--bg-2);border:1px solid var(--line);margin-top:6px}
+@media (max-width:640px){.bbar{padding:10px}.bb-l{width:100%;flex-direction:column;align-items:stretch;gap:8px}.cseg{width:100%}.cbtn{flex:1;justify-content:center}.qx{width:100%;justify-content:space-between}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--violet-2) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
 /* admin: Claude accounts */
 .clist{display:grid;gap:10px}
 .crow2{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg-2)}
@@ -482,8 +501,6 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
 .adm .today div{background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:12px}
 .adm .today span{display:block;font-size:.75rem;color:var(--ink-2)}.adm .today b{font-size:1.25rem}
 #adminBtn.on{border-color:var(--violet);color:var(--violet-2);background:var(--vt)}
-.quotaline{font-size:.8rem;color:var(--ink-2);display:flex;align-items:center;gap:6px}
-.quotaline.out{color:var(--err)}
 @media (max-width:520px){.adm .two,.adm .today{grid-template-columns:1fr}.pc{padding:22px}}
 </style>
 </head>
@@ -567,8 +584,10 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
           <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--violet-2)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Build a sample from a prompt</h2>
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
           <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
-          <div class="cpick" id="cpick" role="radiogroup" aria-label="Which Claude builds it" hidden></div>
-          <div class="quotaline" id="quota" hidden></div>
+          <div class="bbar" id="bbar" hidden>
+            <div class="bb-l" id="cpickWrap" hidden><span class="bb-k">Build with</span><div class="cseg" id="cpick" role="radiogroup" aria-label="Which Claude builds it"></div></div>
+            <div class="qx" id="quota"></div>
+          </div>
           <div class="crow">
             <div class="chips" id="ideas">
               <button type="button" class="chip">Café in Dehradun</button>
@@ -576,7 +595,7 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
               <button type="button" class="chip">Coaching institute</button>
               <button type="button" class="chip">Wedding photographer</button>
             </div>
-            <button class="btn btn-v" type="submit" id="buildBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Build sample</button>
+            <button class="btn btn-v" type="submit" id="buildBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Build sample<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="opacity:.7;margin-left:2px" aria-label="needs passcode"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></button>
           </div>
         </form>
 
@@ -627,7 +646,7 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
   <div class="lockico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
   <h3 id="passTitle">Enter build passcode</h3>
   <p id="passSub">Every sample build needs the passcode.</p>
-  <div class="cpick" id="passPick" role="radiogroup" aria-label="Which Claude builds it" hidden></div>
+  <div id="passPick" hidden><span class="bb-k">Build with</span><div class="cseg" id="passSeg" role="radiogroup" aria-label="Which Claude builds it"></div></div>
   <div class="quota" id="passQuota"></div>
   <input type="password" id="passIn" placeholder="Passcode" autocomplete="off" required>
   <div class="err" id="passErr"></div>
@@ -970,30 +989,41 @@ function dailyMeters(L){
   if(L.tokens_day)h+=meter("Tokens today",L.used.tokens,L.tokens_day,fmtTok,"hard stop at the limit");
   return h;
 }
+let QUOTA_L=null;
 function renderQuota(L){
-  const el=$("#quota");if(!L||(L.builds_day==null&&!L.tokens_day)){el.hidden=true;return}
-  const parts=[];let out=false;
-  if(L.builds_day!=null){const left=Math.max(0,L.builds_day-L.used.builds);parts.push(`${left} of ${L.builds_day} builds left today`);if(!left)out=true}
-  if(L.tokens_day){const left=Math.max(0,L.tokens_day-L.used.tokens);parts.push(`${fmtTok(left)} tokens left`);if(!left)out=true}
-  el.innerHTML=`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Passcode needed · ${parts.join(" · ")}${out?" · limit reached, resets at midnight":""}`;
-  el.classList.toggle("out",out);el.hidden=false;
+  QUOTA_L=L;const el=$("#quota"),parts=[];
+  if(L&&L.builds_day!=null){const used=Math.min(L.used.builds,L.builds_day),left=Math.max(0,L.builds_day-L.used.builds),out=!left;
+    const vis=L.builds_day<=10?`<span class="qdots" aria-hidden="true">${Array.from({length:L.builds_day},(_,k)=>`<i class="${k<left?"":"u"}"></i>`).join("")}</span>`:`<span class="qbar"><i style="width:${(left/Math.max(1,L.builds_day)*100).toFixed(0)}%"></i></span>`;
+    parts.push(`<span class="qi${out?" out":""}" title="${used} of ${L.builds_day} builds used today. Resets at midnight.">Builds ${vis}<b>${left}/${L.builds_day}</b></span>`)}
+  if(L&&L.tokens_day){const left=Math.max(0,L.tokens_day-L.used.tokens),out=!left;
+    parts.push(`<span class="qi${out?" out":""}" title="${fmtTok(L.used.tokens)} of ${fmtTok(L.tokens_day)} tokens used today. Resets at midnight.">Tokens <span class="qbar"><i style="width:${(left/L.tokens_day*100).toFixed(0)}%"></i></span><b>${fmtTok(left)}</b></span>`)}
+  el.innerHTML=parts.join("");el.hidden=!parts.length;syncBar();
 }
+function syncBar(){const has=!$("#cpickWrap").hidden||!$("#quota").hidden;$("#bbar").hidden=!has}
 /* Claude accounts */
 let CLAUDES=[],CHOSEN=S.get("sb-claude")||"";
 function setClaudes(list){CLAUDES=list||[];if(CLAUDES.length&&!CLAUDES.some(c=>c.id===CHOSEN))CHOSEN=CLAUDES[0].id;paintPickers()}
 async function loadClaudes(){const r=await api("/api/claudes").catch(()=>null);if(r&&r.ok)setClaudes(r.claudes)}
 const cNum=c=>(String(c.name).match(/\d+/)||[String(c.name).trim()[0]||"C"])[0].slice(0,2).toUpperCase();
+function placeKnob(seg,instant){const k=seg.querySelector(".knob"),b=seg.querySelector('[aria-checked="true"]');if(!k||!b)return;
+  if(instant)seg.classList.add("noanim");k.style.width=b.offsetWidth+"px";k.style.transform=`translateX(${b.offsetLeft}px)`;
+  if(instant)requestAnimationFrame(()=>requestAnimationFrame(()=>seg.classList.remove("noanim")))}
 function paintPickers(){
-  ["#cpick","#passPick"].forEach(sel=>{const el=$(sel);if(!el)return;
-    if(!CLAUDES.length){el.hidden=true;el.innerHTML="";return}
-    el.hidden=false;
-    el.innerHTML=`<small>Build with</small>`+CLAUDES.map(c=>`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" data-cl="${esc(c.id)}" title="${esc(c.name)}: ${fmtTok(c.tok_today)} tokens today${c.busy?" · building now":""}">
-      <span class="cav">${esc(cNum(c))}</span>${esc(c.name)}${c.busy?'<i class="busy" aria-label="building"></i>':""}<small>${fmtTok(c.tok_today)}</small></button>`).join("");
+  [["#cpick","#cpickWrap"],["#passSeg","#passPick"]].forEach(([sel,wrap])=>{const el=$(sel),w=$(wrap);if(!el)return;
+    if(!CLAUDES.length){w.hidden=true;el.innerHTML="";return}
+    w.hidden=false;
+    el.innerHTML=`<span class="knob" aria-hidden="true"></span>`+CLAUDES.map(c=>`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" tabindex="${c.id===CHOSEN?0:-1}" data-cl="${esc(c.id)}" title="${esc(c.name)} · ${c.busy?"building now":"free"} · ${fmtTok(c.tok_today)} tokens today">
+      <i class="dot${c.busy?" busy":""}" aria-hidden="true"></i>${esc(c.name)}</button>`).join("");
+    requestAnimationFrame(()=>placeKnob(el,true));
   });
+  syncBar();
 }
-document.addEventListener("click",e=>{const b=e.target.closest(".cbtn[data-cl]");if(!b)return;CHOSEN=b.dataset.cl;S.set("sb-claude",CHOSEN);paintPickers()});
-document.addEventListener("keydown",e=>{const b=e.target.closest&&e.target.closest(".cbtn[data-cl]");if(!b||!["ArrowLeft","ArrowRight"].includes(e.key))return;
-  const all=[...b.parentNode.querySelectorAll(".cbtn")],i=all.indexOf(b),n=all[(i+(e.key==="ArrowRight"?1:-1)+all.length)%all.length];n.click();b.parentNode.querySelector(`[data-cl="${n.dataset.cl}"]`).focus()});
+function choose(id){CHOSEN=id;S.set("sb-claude",id);
+  $$(".cseg").forEach(seg=>{seg.querySelectorAll(".cbtn").forEach(b=>{const on=b.dataset.cl===id;b.setAttribute("aria-checked",on);b.tabIndex=on?0:-1});placeKnob(seg)})}
+document.addEventListener("click",e=>{const b=e.target.closest(".cbtn[data-cl]");if(b)choose(b.dataset.cl)});
+document.addEventListener("keydown",e=>{const b=e.target.closest&&e.target.closest(".cbtn[data-cl]");if(!b||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();
+  const all=[...b.parentNode.querySelectorAll(".cbtn")],i=all.indexOf(b),n=all[(i+(e.key==="ArrowRight"?1:-1)+all.length)%all.length];choose(n.dataset.cl);n.focus()});
+addEventListener("resize",()=>$$(".cseg").forEach(s=>placeKnob(s,true)));
 const ORIGIN=location.origin;
 function termCmd(code,os){
   if(os==="win")return `$s = Read-Host "Paste the token" -AsSecureString; $t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)); Invoke-RestMethod -Method Post -Uri "${ORIGIN}/api/claudes/connect" -ContentType "application/json" -Body (@{code="${code}";token=$t} | ConvertTo-Json); Remove-Variable s,t`;
