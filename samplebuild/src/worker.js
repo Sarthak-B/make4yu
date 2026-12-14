@@ -40,7 +40,8 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
     plan TEXT, plan_at TEXT, last_used TEXT, created_at TEXT, updated_at TEXT)`,
   "ALTER TABLE jobs ADD COLUMN claude_id TEXT", "ALTER TABLE jobs ADD COLUMN claude_name TEXT",
   "ALTER TABLE claudes ADD COLUMN model TEXT", "ALTER TABLE claudes ADD COLUMN effort TEXT", "ALTER TABLE claudes ADD COLUMN models TEXT", "ALTER TABLE claudes ADD COLUMN models_at TEXT",
-  "ALTER TABLE jobs ADD COLUMN req_model TEXT", "ALTER TABLE jobs ADD COLUMN req_effort TEXT"];
+  "ALTER TABLE jobs ADD COLUMN req_model TEXT", "ALTER TABLE jobs ADD COLUMN req_effort TEXT",
+  "ALTER TABLE jobs ADD COLUMN deleted INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN cancel_at INTEGER"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -444,7 +445,7 @@ async function listLeads(url, env) {
     ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`;
   const { results } = await env.DB.prepare(sql).bind(...args).all();
   const stats = await env.DB.prepare(`SELECT COUNT(*) total, SUM(score_label='HOT') hot, SUM(website_status IN ('NO_WEBSITE','SOCIAL_ONLY')) noweb,
-    SUM(last_job IS NOT NULL) sampled, MAX(updated_at) last FROM leads`).first();
+    (SELECT COUNT(DISTINCT lead_id) FROM jobs WHERE status='done' AND deleted=0 AND lead_id IS NOT NULL) sampled, MAX(updated_at) last FROM leads`).first();
   return json({ ok: true, leads: results.map(parseLead), stats });
 }
 
@@ -495,7 +496,7 @@ async function findRun(env, j) {
 }
 async function setLeadAfter(env, leadId) {
   if (!leadId) return;
-  const ok = await env.DB.prepare("SELECT 1 FROM jobs WHERE lead_id=? AND status='done' LIMIT 1").bind(leadId).first();
+  const ok = await env.DB.prepare("SELECT 1 FROM jobs WHERE lead_id=? AND status='done' AND deleted=0 LIMIT 1").bind(leadId).first();
   await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='SAMPLING'").bind(ok ? "SAMPLE_READY" : "NEW", leadId).run();
 }
 async function cancelRun(env, j) {
@@ -539,7 +540,7 @@ async function syncJob(env, j, force = false) {
   }
   j.gh_state = run.status === "completed" ? run.conclusion : run.status;
   if (run.status !== "completed") {
-    if (j.cancel_req && !j.cancel_sent) await cancelRun(env, j);
+    if (j.cancel_req && !j.cancel_sent && (run.status !== "in_progress" || !j.cancel_at || Date.now() - j.cancel_at > 45e3)) await cancelRun(env, j);
     let st = j.status, stage = j.stage;
     if (j.status === "cancelling") { /* wait for GitHub to finish cancelling */ }
     else if (run.status === "in_progress") { st = "running"; if (j.status === "queued") stage = "Starting on GitHub"; }
@@ -551,7 +552,8 @@ async function syncJob(env, j, force = false) {
   }
   // finished on GitHub
   let st, stage, err = null;
-  if (run.conclusion === "cancelled") { st = "cancelled"; stage = j.cancel_req ? "Cancelled" : "Cancelled on GitHub"; }
+  if (j.cancel_req) { st = "cancelled"; stage = "Cancelled"; }
+  else if (run.conclusion === "cancelled") { st = "cancelled"; stage = "Cancelled on GitHub"; }
   else if (run.conclusion === "success") { st = "failed"; stage = "Finished without a sample"; err = "The run finished but no index.html arrived. Open the run log."; }
   else { st = "failed"; stage = "GitHub run " + (run.conclusion || "failed").replace(/_/g, " "); err = "The GitHub run " + (run.conclusion || "failed").replace(/_/g, " ") + ". Open the run log."; }
   await env.DB.prepare("UPDATE jobs SET status=?, stage=?, gh_state=?, error=CASE WHEN ? IS NULL THEN error ELSE COALESCE(error,?) END, finished_at=?, updated_at=? WHERE id=? AND status IN ('queued','running','cancelling')")
@@ -623,8 +625,8 @@ const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error
 async function listJobs(url, env) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
-    ? env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs WHERE lead_id=? ORDER BY created_at DESC LIMIT 50`).bind(lead)
-    : env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs ORDER BY created_at DESC LIMIT 100`)).all();
+    ? env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs WHERE lead_id=? AND deleted=0 ORDER BY created_at DESC LIMIT 50`).bind(lead)
+    : env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs WHERE deleted=0 ORDER BY created_at DESC LIMIT 100`)).all();
   await Promise.all(results.filter(j => isActive(j.status)).map(j => syncJob(env, j).catch(() => j)));
   // without a GitHub token: a run that stopped reporting for 25 minutes is treated as failed
   if (!env.GITHUB_TOKEN) for (const j of results) if (isActive(j.status) && Date.parse(j.updated_at) < Date.now() - 25 * 60e3) {
@@ -638,14 +640,16 @@ async function cancelJob(id, env) {
   if (!j) return bad("not found", 404);
   if (!isActive(j.status)) return json({ ok: true, status: j.status });
   const t = now();
-  await env.DB.prepare("UPDATE jobs SET status='cancelling', stage='Cancelling on GitHub', cancel_req=1, updated_at=? WHERE id=?").bind(t, id).run();
-  Object.assign(j, { status: "cancelling", cancel_req: 1 });
+  await env.DB.prepare("UPDATE jobs SET status='cancelling', stage='Stopping Claude', cancel_req=1, cancel_at=?, updated_at=? WHERE id=?").bind(Date.now(), t, id).run();
+  Object.assign(j, { status: "cancelling", cancel_req: 1, cancel_at: Date.now() });
   if (env.DRY_RUN === "1" && !env.GITHUB_TOKEN) { // local testing without GitHub
     await env.DB.prepare("UPDATE jobs SET status='cancelled', stage='Cancelled', finished_at=? WHERE id=?").bind(t, id).run();
     await setLeadAfter(env, j.lead_id); return json({ ok: true, status: "cancelled" });
   }
   if (!j.run_id) { const run = await findRun(env, j).catch(() => null); if (run) { j.run_id = String(run.id); await env.DB.prepare("UPDATE jobs SET run_id=?, run_url=? WHERE id=?").bind(j.run_id, run.html_url, id).run(); } }
-  await cancelRun(env, j).catch(() => false);
+  // A build that hasn't started on GitHub is cancelled there right away. A running one is told to stop on its next
+  // check-in (every few seconds) so it reports its final token count first; GitHub cancel is the fallback after 45 s.
+  if (!j.started_at || j.status === "queued") await cancelRun(env, j).catch(() => false);
   const after = await syncJob(env, { ...j, gh_at: 0 }, true).catch(() => j);
   return json({ ok: true, status: after.status });
 }
@@ -700,6 +704,11 @@ async function jobStatus(id, req, env) {
   }
   if (cur.cancel_req || cur.status === "cancelled" || cur.status === "cancelling") {
     if (b.log) await env.DB.prepare("UPDATE jobs SET log=? WHERE id=?").bind(String(b.log).slice(-6000), id).run();
+    if (b.stage === "Stopped" && cur.status === "cancelling") { // the runner stopped Claude and sent its final token count
+      const t = now(), jj = await env.DB.prepare("SELECT lead_id FROM jobs WHERE id=?").bind(id).first();
+      await env.DB.prepare("UPDATE jobs SET status='cancelled', stage='Cancelled', finished_at=?, updated_at=? WHERE id=?").bind(t, t, id).run();
+      await setLeadAfter(env, jj && jj.lead_id);
+    }
     return json({ ok: true, cancel: true });
   }
   const st = ["queued", "running", "done", "failed"].includes(b.status) ? b.status : "running";
@@ -807,10 +816,18 @@ async function setLead(id, req, env) {
   return json({ ok: true });
 }
 async function delJob(id, env) {
-  const j = await env.DB.prepare("SELECT status FROM jobs WHERE id=?").bind(id).first();
-  if (j && isActive(j.status)) return bad("Cancel the build before deleting it", 409);
+  const j = await env.DB.prepare("SELECT status, lead_id FROM jobs WHERE id=?").bind(id).first();
+  if (!j) return json({ ok: true });
+  if (isActive(j.status)) return bad("Cancel the build before deleting it", 409);
   await env.SAMPLES.delete("s:" + id);
-  await env.DB.prepare("DELETE FROM jobs WHERE id=?").bind(id).run();
+  // keep the row (hidden) so the tokens it used still count in Claude usage and the daily limits
+  await env.DB.prepare("UPDATE jobs SET deleted=1, log=NULL, prompt=NULL WHERE id=?").bind(id).run();
+  if (j.lead_id) {
+    const last = await env.DB.prepare("SELECT id FROM jobs WHERE lead_id=? AND deleted=0 ORDER BY created_at DESC LIMIT 1").bind(j.lead_id).first();
+    await env.DB.prepare("UPDATE leads SET last_job=? WHERE id=? AND last_job=?").bind(last ? last.id : null, j.lead_id, id).run();
+    const done = await env.DB.prepare("SELECT 1 FROM jobs WHERE lead_id=? AND status='done' AND deleted=0 LIMIT 1").bind(j.lead_id).first();
+    if (!done) await env.DB.prepare("UPDATE leads SET status='NEW' WHERE id=? AND status IN ('SAMPLE_READY','SAMPLING')").bind(j.lead_id).run();
+  }
   return json({ ok: true });
 }
 // Private: only for the logged-in dashboard. ?download=1 saves it as index.html.
