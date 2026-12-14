@@ -31,12 +31,17 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS jobs_lead ON jobs(lead_id)`,
 ];
+const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN run_id TEXT", "ALTER TABLE jobs ADD COLUMN cancel_req INTEGER DEFAULT 0",
+  "ALTER TABLE jobs ADD COLUMN cancel_sent INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_at INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_state TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
   await env.DB.batch(SCHEMA.map(s => env.DB.prepare(s)));
+  for (const a of ADD_COLS) { try { await env.DB.prepare(a).run(); } catch (e) { /* column already there */ } }
   schemaReady = true;
 }
+const ACTIVE = ["queued", "running", "cancelling"];
+const isActive = s => ACTIVE.includes(s);
 
 // ---------- auth ----------
 const enc = new TextEncoder();
@@ -173,15 +178,97 @@ function briefFor(lead) {
   ];
   return lines.filter(Boolean).join("\n");
 }
-async function dispatch(env, jobId) {
-  if (env.DRY_RUN === "1") return; // local testing: don't call GitHub
-  if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN secret is not set on the Worker");
-  const r = await fetch(`https://api.github.com/repos/${env.GITHUB_REPO}/actions/workflows/${env.GITHUB_WORKFLOW}/dispatches`, {
-    method: "POST",
-    headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "user-agent": "samplebuild", "x-github-api-version": "2022-11-28", "content-type": "application/json" },
-    body: JSON.stringify({ ref: env.GITHUB_REF || "main", inputs: { job_id: jobId } }),
+function gh(env, path, init = {}) {
+  return fetch(`${env.GITHUB_API || "https://api.github.com"}/repos/${env.GITHUB_REPO}${path}`, {
+    ...init,
+    headers: { authorization: "Bearer " + env.GITHUB_TOKEN, accept: "application/vnd.github+json", "user-agent": "samplebuild", "x-github-api-version": "2022-11-28", "content-type": "application/json", ...(init.headers || {}) },
   });
+}
+async function dispatch(env, jobId) {
+  if (env.DRY_RUN === "1") return null; // local testing: don't call GitHub
+  if (!env.GITHUB_TOKEN) throw new Error("GITHUB_TOKEN secret is not set on the Worker");
+  const path = `/actions/workflows/${env.GITHUB_WORKFLOW}/dispatches`;
+  const base = { ref: env.GITHUB_REF || "main", inputs: { job_id: jobId } };
+  let r = await gh(env, path, { method: "POST", body: JSON.stringify({ ...base, return_run_details: true }) });
+  if (r.status === 422) r = await gh(env, path, { method: "POST", body: JSON.stringify(base) }); // older API: no run details
   if (r.status !== 204 && r.status !== 200) throw new Error("GitHub said " + r.status + ": " + (await r.text()).slice(0, 300));
+  if (r.status === 200) { const d = await r.json().catch(() => ({})); return d.workflow_run_id ? String(d.workflow_run_id) : null; }
+  return null;
+}
+// Find the GitHub run for a job (its run-name is "Sample build <job id>")
+async function findRun(env, j) {
+  const since = new Date(Date.parse(j.created_at) - 120e3).toISOString().slice(0, 19) + "Z";
+  const r = await gh(env, `/actions/workflows/${env.GITHUB_WORKFLOW}/runs?event=workflow_dispatch&per_page=50&created=%3E%3D${since}`);
+  if (!r.ok) return null;
+  const d = await r.json();
+  return (d.workflow_runs || []).find(x => x.display_title === "Sample build " + j.id || x.name === "Sample build " + j.id) || null;
+}
+async function setLeadAfter(env, leadId) {
+  if (!leadId) return;
+  const ok = await env.DB.prepare("SELECT 1 FROM jobs WHERE lead_id=? AND status='done' LIMIT 1").bind(leadId).first();
+  await env.DB.prepare("UPDATE leads SET status=? WHERE id=? AND status='SAMPLING'").bind(ok ? "SAMPLE_READY" : "NEW", leadId).run();
+}
+async function cancelRun(env, j) {
+  if (!j.run_id || !env.GITHUB_TOKEN) return false;
+  const r = await gh(env, `/actions/runs/${j.run_id}/cancel`, { method: "POST" });
+  if (r.status === 202 || r.status === 409) { // 409 = already finished
+    await env.DB.prepare("UPDATE jobs SET cancel_sent=1 WHERE id=?").bind(j.id).run();
+    return true;
+  }
+  return false;
+}
+// Bring one active job in line with its GitHub run (status, cancel both ways)
+async function syncJob(env, j, force = false) {
+  if (!isActive(j.status) || !env.GITHUB_TOKEN || env.DRY_RUN === "1") return j;
+  const nowMs = Date.now();
+  if (!force && j.gh_at && nowMs - j.gh_at < 4000) return j;
+  await env.DB.prepare("UPDATE jobs SET gh_at=? WHERE id=?").bind(nowMs, j.id).run();
+  let run = null;
+  if (j.run_id) {
+    const r = await gh(env, `/actions/runs/${j.run_id}`);
+    if (r.ok) run = await r.json();
+  } else {
+    run = await findRun(env, j);
+    if (run) {
+      j.run_id = String(run.id); j.run_url = run.html_url;
+      await env.DB.prepare("UPDATE jobs SET run_id=?, run_url=? WHERE id=?").bind(j.run_id, j.run_url, j.id).run();
+    }
+  }
+  const t = now();
+  if (!run) {
+    if (j.cancel_req) { // cancelled before GitHub even created the run
+      await env.DB.prepare("UPDATE jobs SET status='cancelled', stage='Cancelled', finished_at=?, updated_at=? WHERE id=?").bind(t, t, j.id).run();
+      Object.assign(j, { status: "cancelled", stage: "Cancelled", finished_at: t }); await setLeadAfter(env, j.lead_id); return j;
+    }
+    if (nowMs - Date.parse(j.created_at) > 5 * 60e3) {
+      const err = "GitHub never started this build. Check the workflow and its secrets.";
+      await env.DB.prepare("UPDATE jobs SET status='failed', stage='Not started', error=COALESCE(error,?), finished_at=?, updated_at=? WHERE id=?").bind(err, t, t, j.id).run();
+      Object.assign(j, { status: "failed", error: j.error || err }); await setLeadAfter(env, j.lead_id);
+    }
+    return j;
+  }
+  j.gh_state = run.status === "completed" ? run.conclusion : run.status;
+  if (run.status !== "completed") {
+    if (j.cancel_req && !j.cancel_sent) await cancelRun(env, j);
+    let st = j.status, stage = j.stage;
+    if (j.status === "cancelling") { /* wait for GitHub to finish cancelling */ }
+    else if (run.status === "in_progress") { st = "running"; if (j.status === "queued") stage = "Starting on GitHub"; }
+    else { st = "queued"; stage = "Waiting for a GitHub runner"; }
+    await env.DB.prepare("UPDATE jobs SET status=?, stage=?, gh_state=?, run_url=COALESCE(run_url,?), started_at=COALESCE(started_at, CASE WHEN ?='running' THEN ? END) WHERE id=?")
+      .bind(st, stage, j.gh_state, run.html_url, st, run.run_started_at || t, j.id).run();
+    Object.assign(j, { status: st, stage });
+    return j;
+  }
+  // finished on GitHub
+  let st, stage, err = null;
+  if (run.conclusion === "cancelled") { st = "cancelled"; stage = j.cancel_req ? "Cancelled" : "Cancelled on GitHub"; }
+  else if (run.conclusion === "success") { st = "failed"; stage = "Finished without a sample"; err = "The run finished but no index.html arrived. Open the run log."; }
+  else { st = "failed"; stage = "GitHub run " + (run.conclusion || "failed").replace(/_/g, " "); err = "The GitHub run " + (run.conclusion || "failed").replace(/_/g, " ") + ". Open the run log."; }
+  await env.DB.prepare("UPDATE jobs SET status=?, stage=?, gh_state=?, error=CASE WHEN ? IS NULL THEN error ELSE COALESCE(error,?) END, finished_at=?, updated_at=? WHERE id=? AND status IN ('queued','running','cancelling')")
+    .bind(st, stage, j.gh_state, err, err, t, t, j.id).run();
+  Object.assign(j, { status: st, stage, error: j.error || err, finished_at: t });
+  await setLeadAfter(env, j.lead_id);
+  return j;
 }
 async function createJob(req, env) {
   let body = {}; try { body = await req.json(); } catch {}
@@ -190,6 +277,8 @@ async function createJob(req, env) {
   if (body.lead_id) {
     lead = parseLead(await env.DB.prepare("SELECT * FROM leads WHERE id = ?").bind(body.lead_id).first());
     if (!lead) return bad("lead not found", 404);
+    const busy = await env.DB.prepare("SELECT id FROM jobs WHERE lead_id=? AND status IN ('queued','running','cancelling') LIMIT 1").bind(lead.id).first();
+    if (busy) return json({ ok: false, error: `A sample for ${lead.name} is already being built. Cancel it first or wait for it to finish.`, id: busy.id }, 409);
   } else if (!prompt) return bad("write a prompt or pick a lead");
   const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
   const id = (slugify(title) || "sample") + "-" + rid(6);
@@ -197,25 +286,46 @@ async function createJob(req, env) {
   await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?)`)
     .bind(id, lead ? lead.id : null, title, prompt, t, t).run();
   if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
-  try { await dispatch(env, id); }
+  try {
+    const runId = await dispatch(env, id);
+    if (runId) await env.DB.prepare("UPDATE jobs SET run_id=?, run_url=? WHERE id=?").bind(runId, `https://github.com/${env.GITHUB_REPO}/actions/runs/${runId}`, id).run();
+  }
   catch (e) {
     await env.DB.prepare("UPDATE jobs SET status='failed', error=?, stage='Could not start', updated_at=? WHERE id=?").bind(String(e.message || e), now(), id).run();
+    if (lead) await setLeadAfter(env, lead.id);
     return json({ ok: false, error: String(e.message || e), id }, 502);
   }
   return json({ ok: true, id });
 }
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state";
 async function listJobs(url, env) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
-    ? env.DB.prepare("SELECT id,lead_id,title,prompt,status,stage,run_url,size,error,created_at,updated_at,started_at,finished_at FROM jobs WHERE lead_id=? ORDER BY created_at DESC LIMIT 50").bind(lead)
-    : env.DB.prepare("SELECT id,lead_id,title,prompt,status,stage,run_url,size,error,created_at,updated_at,started_at,finished_at FROM jobs ORDER BY created_at DESC LIMIT 100")).all();
-  // a run that stopped reporting for 25 minutes is treated as failed
-  const stale = Date.now() - 25 * 60e3;
-  for (const j of results) if ((j.status === "running" || j.status === "queued") && Date.parse(j.updated_at) < stale && Date.parse(j.created_at) < Date.now() - 30 * 60e3) {
+    ? env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs WHERE lead_id=? ORDER BY created_at DESC LIMIT 50`).bind(lead)
+    : env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs ORDER BY created_at DESC LIMIT 100`)).all();
+  await Promise.all(results.filter(j => isActive(j.status)).map(j => syncJob(env, j).catch(() => j)));
+  // without a GitHub token: a run that stopped reporting for 25 minutes is treated as failed
+  if (!env.GITHUB_TOKEN) for (const j of results) if (isActive(j.status) && Date.parse(j.updated_at) < Date.now() - 25 * 60e3) {
     j.status = "failed"; j.error = j.error || "The build stopped reporting. Open the GitHub run to see why.";
     await env.DB.prepare("UPDATE jobs SET status='failed', error=? WHERE id=?").bind(j.error, j.id).run();
   }
-  return json({ ok: true, jobs: results });
+  return json({ ok: true, jobs: results.map(({ gh_at, cancel_sent, ...j }) => j) });
+}
+async function cancelJob(id, env) {
+  const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
+  if (!j) return bad("not found", 404);
+  if (!isActive(j.status)) return json({ ok: true, status: j.status });
+  const t = now();
+  await env.DB.prepare("UPDATE jobs SET status='cancelling', stage='Cancelling on GitHub', cancel_req=1, updated_at=? WHERE id=?").bind(t, id).run();
+  Object.assign(j, { status: "cancelling", cancel_req: 1 });
+  if (env.DRY_RUN === "1" && !env.GITHUB_TOKEN) { // local testing without GitHub
+    await env.DB.prepare("UPDATE jobs SET status='cancelled', stage='Cancelled', finished_at=? WHERE id=?").bind(t, id).run();
+    await setLeadAfter(env, j.lead_id); return json({ ok: true, status: "cancelled" });
+  }
+  if (!j.run_id) { const run = await findRun(env, j).catch(() => null); if (run) { j.run_id = String(run.id); await env.DB.prepare("UPDATE jobs SET run_id=?, run_url=? WHERE id=?").bind(j.run_id, run.html_url, id).run(); } }
+  await cancelRun(env, j).catch(() => false);
+  const after = await syncJob(env, { ...j, gh_at: 0 }, true).catch(() => j);
+  return json({ ok: true, status: after.status });
 }
 async function jobDetail(id, env) {
   const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
@@ -232,6 +342,12 @@ async function jobSpec(id, req, env) {
 async function jobStatus(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
   const b = await req.json().catch(() => ({}));
+  const cur = await env.DB.prepare("SELECT status, cancel_req FROM jobs WHERE id=?").bind(id).first();
+  if (!cur) return bad("not found", 404);
+  if (cur.cancel_req || cur.status === "cancelled" || cur.status === "cancelling") {
+    if (b.log) await env.DB.prepare("UPDATE jobs SET log=? WHERE id=?").bind(String(b.log).slice(-6000), id).run();
+    return json({ ok: true, cancel: true });
+  }
   const st = ["queued", "running", "done", "failed"].includes(b.status) ? b.status : "running";
   const t = now();
   await env.DB.prepare(`UPDATE jobs SET status=?, stage=COALESCE(?,stage), log=COALESCE(?,log), run_url=COALESCE(?,run_url), error=COALESCE(error,?),
@@ -242,8 +358,9 @@ async function jobStatus(id, req, env) {
 }
 async function jobResult(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
-  const j = await env.DB.prepare("SELECT id, lead_id FROM jobs WHERE id=?").bind(id).first();
+  const j = await env.DB.prepare("SELECT id, lead_id, status, cancel_req FROM jobs WHERE id=?").bind(id).first();
   if (!j) return bad("not found", 404);
+  if (j.cancel_req || j.status === "cancelled") return json({ ok: false, error: "This build was cancelled", cancel: true }, 409);
   const html = await req.text();
   if (!/<html[\s>]/i.test(html)) return bad("that is not an HTML page");
   await env.SAMPLES.put("s:" + id, html, { metadata: { size: html.length, at: now() } });
@@ -260,6 +377,8 @@ async function setLead(id, req, env) {
   return json({ ok: true });
 }
 async function delJob(id, env) {
+  const j = await env.DB.prepare("SELECT status FROM jobs WHERE id=?").bind(id).first();
+  if (j && isActive(j.status)) return bad("Cancel the build before deleting it", 409);
   await env.SAMPLES.delete("s:" + id);
   await env.DB.prepare("DELETE FROM jobs WHERE id=?").bind(id).run();
   return json({ ok: true });
@@ -303,6 +422,7 @@ export default {
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);
       if (p === "/api/jobs" && m === "GET") return listJobs(url, env);
       if (p === "/api/jobs" && m === "POST") return createJob(req, env);
+      if ((mm = p.match(/^\/api\/jobs\/([\w-]+)\/cancel$/)) && m === "POST") return cancelJob(mm[1], env);
       if ((mm = p.match(/^\/api\/jobs\/([\w-]+)\/html$/)) && m === "GET") {
         if (!(await isAuthed(req, env))) return bad("login", 401);
         return sampleHtml(mm[1], url, env);

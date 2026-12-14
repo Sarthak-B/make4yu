@@ -130,6 +130,19 @@ textarea:focus,input:focus,select:focus{border-color:var(--violet);box-shadow:0 
 .lact{display:flex;gap:8px;align-items:center}
 .st{font-size:.74rem;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .st-running,.st-queued{background:var(--vt);color:var(--violet-2)}.st-done{background:var(--ok-t);color:var(--ok)}.st-failed{background:var(--err-t);color:var(--err)}
+.st-cancelling{background:var(--warm-t);color:var(--warm)}.st-cancelled{background:var(--line);color:var(--ink-3)}
+.btn.is-busy{opacity:.42;filter:saturate(.4);cursor:not-allowed;pointer-events:none;box-shadow:none}
+.btn-x{border:1px solid color-mix(in srgb,var(--err) 45%,transparent);color:var(--err);background:transparent}
+.btn-x:hover{background:var(--err-t)}
+.gh{display:inline-flex;align-items:center;gap:6px;font-size:.72rem;color:var(--ink-3);margin-top:8px}
+.gh i{width:7px;height:7px;border-radius:50%;background:var(--ink-3)}
+.gh.queued i{background:var(--warm);animation:blink 1.2s ease-in-out infinite}.gh.in_progress i{background:var(--ok);animation:blink 1.2s ease-in-out infinite}
+.gh.cancelled i{background:var(--ink-3)}.gh.success i{background:var(--ok)}.gh.failure i,.gh.timed_out i{background:var(--err)}
+@keyframes blink{50%{opacity:.25}}
+.job.cancelling .bar i{background:linear-gradient(90deg,transparent,var(--warm),transparent)}
+.job.cancelling .jstage .spin{border-color:var(--warm);border-right-color:transparent}
+.lact .st{display:inline-flex;align-items:center;gap:6px}
+.lact{flex-wrap:wrap;justify-content:flex-end}
 .empty{padding:50px 24px;text-align:center;color:var(--ink-3)}
 .empty b{display:block;color:var(--ink);font:700 1.2rem "Bricolage Grotesque";margin-bottom:6px}
 .empty code{background:var(--bg-2);padding:2px 6px;border-radius:6px;font-size:.82rem}
@@ -483,7 +496,10 @@ async function api(path,opt={}){
   return j;
 }
 function ago(t){if(!t)return"";const s=(Date.now()-Date.parse(t))/1e3;if(s<60)return"just now";if(s<3600)return Math.floor(s/60)+" min ago";if(s<86400)return Math.floor(s/3600)+" h ago";return Math.floor(s/86400)+" d ago"}
-function dur(a,b){if(!a)return"";const s=((b?Date.parse(b):Date.now())-Date.parse(a))/1e3;const m=Math.floor(s/60);return m?m+" min "+Math.floor(s%60)+" s":Math.floor(s)+" s"}
+function dur(a,b){if(!a)return"";const s=Math.max(0,((b?Date.parse(b):Date.now())-Date.parse(a))/1e3);const m=Math.floor(s/60);return m?m+" min "+Math.floor(s%60)+" s":Math.floor(s)+" s"}
+const ACTIVE=["queued","running","cancelling"],isActive=s=>ACTIVE.includes(s);
+const GHLBL={queued:"GitHub: waiting for a runner",in_progress:"GitHub: running",completed:"GitHub: finished",success:"GitHub: finished",cancelled:"GitHub: cancelled",failure:"GitHub: failed",timed_out:"GitHub: timed out",waiting:"GitHub: waiting",pending:"GitHub: waiting",requested:"GitHub: starting"};
+function activeJobFor(leadId){return JOBS.find(j=>j.lead_id===leadId&&isActive(j.status))}
 const WEB={NO_WEBSITE:"No website",SOCIAL_ONLY:"Social only",BROKEN:"Broken site",HAS_WEBSITE:"Has website",UNCHECKED:"Not checked"};
 const STATUS={NEW:"New",SAMPLING:"Building sample",SAMPLE_READY:"Sample ready",SENT:"Sample sent",REPLIED:"Replied",WON:"Won",LOST:"Lost"};
 function waNum(p){let d=String(p||"").replace(/\D/g,"");if(d.length===10)d="91"+d;if(d.length===11&&d[0]==="0")d="91"+d.slice(1);return d.length>=11?d:""}
@@ -570,9 +586,11 @@ function renderLeads(){
   ul.innerHTML=LEADS.map((l,k)=>{
     const j=jobOf(l),js=j?j.status:l.job_status;
     const lab=l.score_label||"COLD";
-    const action=js==="done"?`<button class="btn btn-g btn-s" data-view="${esc(l.last_job)}">View sample</button>`
-      :(js==="running"||js==="queued")?`<span class="st st-running">Building…</span>`
-      :`<button class="btn btn-v btn-s" data-make="${esc(l.id)}">Make sample</button>`;
+    const aj=activeJobFor(l.id)||(isActive(js)?{id:l.last_job,status:js}:null);
+    const action=aj
+      ?`<span class="st st-${esc(aj.status)}"><span class="spin" style="width:10px;height:10px;border-width:2px"></span>${aj.status==="cancelling"?"Cancelling…":aj.status==="queued"?"Queued":"Building…"}</span><button class="btn btn-v btn-s is-busy" disabled aria-disabled="true" title="A sample for this business is already being built">Make sample</button>`
+      :js==="done"?`<button class="btn btn-g btn-s" data-view="${esc(l.last_job)}">View sample</button>`
+      :`<button class="btn btn-v btn-s" data-make="${esc(l.id)}">${js==="cancelled"||js==="failed"?"Remake sample":"Make sample"}</button>`;
     const cls=first?" enter":(seen.has(l.id)?"":" fresh");
     return `<li class="lead${cls}" style="--k:${Math.min(k,14)}" data-id="${esc(l.id)}">
       <div class="score ${lab}">${l.lead_score||0}<small>${lab}</small></div>
@@ -587,7 +605,7 @@ let qT;$("#q").addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(()=>
 ["#fLabel","#fWeb","#fStatus","#fSort"].forEach(s=>$(s).addEventListener("change",()=>{REANIM=true;loadLeads()}));
 $("#leads").addEventListener("click",e=>{
   const mk=e.target.closest("[data-make]"),vw=e.target.closest("[data-view]"),li=e.target.closest(".lead");
-  if(mk){e.stopPropagation();makeSample(mk.dataset.make,"",mk);return}
+  if(mk){e.stopPropagation();if(activeJobFor(mk.dataset.make)){toast("A sample for this business is already being built");return}mk.classList.add("is-busy");makeSample(mk.dataset.make,"",mk);return}
   if(vw){e.stopPropagation();preview(vw.dataset.view);return}
   if(li)openLead(li.dataset.id);
 });
@@ -648,10 +666,11 @@ function openLead(id){
   </div>
   <footer>
     <textarea id="leadPrompt" placeholder="Anything specific for this sample? e.g. Use a calm blue theme, highlight implants and Sunday hours. (optional)" style="min-height:76px"></textarea>
-    <button class="btn btn-v" id="leadMake"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>${jobs.some(j=>j.status==="done")?"Make another sample":"Make sample"}</button>
+    <button class="btn btn-v" id="leadMake"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>${jobs.some(j=>j.status==="done")?"Make another sample":jobs.some(j=>["failed","cancelled"].includes(j.status))?"Remake sample":"Make sample"}</button>
   </footer>`;
   const d=$("#leadDlg");d.showModal();
   d.querySelector("[data-close]").onclick=()=>closeDlg(d);
+  if(activeJobFor(id)){const b=$("#leadMake");b.disabled=true;b.classList.add("is-busy");b.innerHTML='<span class="spin"></span>A sample is being built for this business';$("#leadPrompt").disabled=true}
   $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&closeDlg(d));
   enhanceSelect($("#leadStatus"),{small:true});
   $("#leadStatus").onchange=async e=>{await api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:e.target.value}});toast("Status updated");loadLeads()};
@@ -666,7 +685,7 @@ async function makeSample(leadId,prompt,btn){
   if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
   try{
     const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt}});
-    if(!r.ok){toast(r.error||"Could not start");return false}
+    if(!r.ok){toast(r.error||"Could not start");if(r.id)loadJobs();return false}
     toast("Build started. Claude is on it.");await loadJobs();loadLeads();return true;
   }catch(e){if(e.message!=="login")toast(e.message);return false}
   finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
@@ -679,19 +698,22 @@ let typing;$("#ideas").addEventListener("click",e=>{const c=e.target.closest(".c
   clearInterval(typing);ta.focus();if(matchMedia("(prefers-reduced-motion:reduce)").matches){ta.value=txt;return}
   let i=0;ta.value="";typing=setInterval(()=>{i+=3;ta.value=txt.slice(0,i);if(i>=txt.length)clearInterval(typing)},16)});
 function jobHtml(j){
-  const lead=LEADS.find(l=>l.id===j.lead_id);
-  const live=j.status==="running"||j.status==="queued";
-  const st={queued:"Queued",running:"Building",done:"Ready",failed:"Failed"}[j.status]||j.status;
-  return `<li class="job${live?" active":""}" data-job="${esc(j.id)}">
+  const live=isActive(j.status);
+  const st={queued:"Queued",running:"Building",cancelling:"Cancelling",cancelled:"Cancelled",done:"Ready",failed:"Failed"}[j.status]||j.status;
+  const gs=j.gh_state||"";
+  return `<li class="job${live?" active":""} ${esc(j.status)}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
-    ${live?`<div class="jstage"><span class="spin"></span>${esc(j.stage||"Working")}</div><div class="bar"><i></i></div>`:""}
+    ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Cancelling the GitHub run…":(j.stage||"Working"))}</div><div class="bar"><i></i></div>`:""}
     ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
+    ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}
     ${j.prompt&&!live?`<div class="jtime" style="color:var(--ink-2)">“${esc(j.prompt.slice(0,110))}${j.prompt.length>110?"…":""}”</div>`:""}
-    <div class="jtime">${live?"Running "+dur(j.started_at||j.created_at):(j.finished_at?"Took "+dur(j.started_at||j.created_at,j.finished_at)+" · ":"")+ago(j.finished_at||j.created_at)}${j.size?" · "+(j.size/1048576).toFixed(1)+" MB":""}</div>
+    ${gs?`<div class="gh ${esc(gs)}"><i></i>${esc(GHLBL[gs]||("GitHub: "+gs))}</div>`:""}
+    <div class="jtime">${live?"Running "+dur(j.started_at||j.created_at):(j.finished_at?(j.status==="done"?"Took ":"Ran ")+dur(j.started_at||j.created_at,j.finished_at)+" · ":"")+ago(j.finished_at||j.created_at)}${j.size?" · "+(j.size/1048576).toFixed(1)+" MB":""}</div>
     <div class="jbtns">
       ${j.status==="done"?`<button class="btn btn-v btn-s" data-view="${esc(j.id)}">Preview</button><a class="btn btn-g btn-s" href="${esc(dlUrl(j.id))}" download="index.html">Download index.html</a>`:""}
-      ${j.status==="failed"?`<button class="btn btn-g btn-s" data-retry="${esc(j.id)}">Try again</button>`:""}
-      ${j.run_url?`<a class="btn btn-g btn-s" href="${esc(j.run_url)}" target="_blank" rel="noopener">Run log ↗</a>`:""}
+      ${j.status==="queued"||j.status==="running"?`<button class="btn btn-x btn-s" data-cancel="${esc(j.id)}">Cancel build</button>`:""}
+      ${j.status==="failed"||j.status==="cancelled"?`<button class="btn btn-g btn-s" data-retry="${esc(j.id)}">Remake</button>`:""}
+      ${j.run_url?`<a class="btn btn-g btn-s" href="${esc(j.run_url)}" target="_blank" rel="noopener">On GitHub ↗</a>`:""}
       ${!live?`<button class="btn btn-g btn-s" data-del="${esc(j.id)}" title="Delete">Delete</button>`:""}
     </div></li>`;
 }
@@ -699,12 +721,17 @@ let JSEEN=null,JFLASH={};
 function renderJobs(){
   const ul=$("#jobs");
   ul.innerHTML=JOBS.length?JOBS.map(j=>{let h=jobHtml(j);const c=(JSEEN&&!JSEEN.has(j.id)?" enter":"")+(JFLASH[j.id]?" flash-"+JFLASH[j.id]:"");return c?h.replace('class="job','class="job'+c):h}).join(""):`<li class="empty" style="padding:30px 10px"><b>No builds yet</b>Make a sample from a lead or a prompt.</li>`;
-  const n=JOBS.filter(j=>j.status==="running"||j.status==="queued").length;
+  const n=JOBS.filter(j=>isActive(j.status)).length;
   $("#activeCount").textContent=n+" running";
 }
 function wireJobBtns(root){
   root.addEventListener("click",async e=>{
-    const v=e.target.closest("[data-view]"),r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]");
+    const v=e.target.closest("[data-view]"),r=e.target.closest("[data-retry]"),d=e.target.closest("[data-del]"),x=e.target.closest("[data-cancel]");
+    if(x){const j=JOBS.find(q=>q.id===x.dataset.cancel);if(!confirm(`Cancel the build for “${j?j.title:"this sample"}”? The GitHub run will be stopped too.`))return;
+      x.classList.add("is-busy");x.innerHTML='<span class="spin"></span>Cancelling…';
+      if(j){j.status="cancelling";renderJobs();renderLeads()}
+      const res=await api("/api/jobs/"+encodeURIComponent(x.dataset.cancel)+"/cancel",{method:"POST"}).catch(()=>({}));
+      toast(res.status==="cancelled"?"Build cancelled":"Cancelling on GitHub…");loadJobs();loadLeads();return}
     if(v&&root!==$("#leads")){preview(v.dataset.view)}
     if(r){const j=JOBS.find(x=>x.id===r.dataset.retry);if(j)makeSample(j.lead_id,j.prompt,r)}
     if(d){if(!confirm("Delete this sample? Download its index.html first if you want to keep it."))return;await api("/api/jobs/"+d.dataset.del,{method:"DELETE"});toast("Deleted");loadJobs();loadLeads()}
@@ -715,9 +742,10 @@ $$(".stat.spot").forEach(el=>el.addEventListener("pointermove",e=>{const r=el.ge
 async function loadJobs(){
   const r=await api("/api/jobs");if(!r.ok)return;
   const before=new Map(JOBS.map(j=>[j.id,j.status]));JOBS=r.jobs;JFLASH={};
-  for(const j of JOBS)if(before.get(j.id)&&before.get(j.id)!==j.status&&(j.status==="done"||j.status==="failed")){JFLASH[j.id]=j.status==="done"?"done":"fail";toast(j.status==="done"?`“${j.title}” sample is ready`:`“${j.title}” build failed`);loadLeads()}
+  for(const j of JOBS){const b=before.get(j.id);if(b&&b!==j.status&&["done","failed","cancelled"].includes(j.status)){JFLASH[j.id]=j.status==="done"?"done":"fail";toast(j.status==="done"?`“${j.title}” sample is ready`:j.status==="cancelled"?`“${j.title}” build cancelled`:`“${j.title}” build failed`);loadLeads()}}
+  if(!LEADS.length||JOBS.some(j=>j.lead_id&&before.get(j.id)!==j.status))renderLeads();
   if(!JSEEN&&before.size===0)JSEEN=new Set();renderJobs();JSEEN=new Set(JOBS.map(j=>j.id));
-  clearTimeout(timerJobs);timerJobs=setTimeout(loadJobs,JOBS.some(j=>j.status==="running"||j.status==="queued")?5000:20000);
+  clearTimeout(timerJobs);timerJobs=setTimeout(loadJobs,JOBS.some(j=>isActive(j.status))?3000:15000);
 }
 
 /* preview */

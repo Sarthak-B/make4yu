@@ -18,9 +18,18 @@ const RUN_URL = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${
 if (!KEY || !JOB) { console.error("BUILD_KEY and JOB_ID are required"); process.exit(1); }
 
 const H = { "x-build-key": KEY };
+let cancelled = false, child = null;
+function stopForCancel() {
+  if (cancelled) return;
+  cancelled = true;
+  console.log("Cancelled from the dashboard: stopping Claude Code.");
+  if (child) { child.kill("SIGTERM"); setTimeout(() => child && child.kill("SIGKILL"), 5000); }
+}
 async function post(status, extra = {}) {
   try {
-    await fetch(`${BASE}/api/runner/${JOB}/status`, { method: "POST", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ status, run_url: RUN_URL, ...extra }) });
+    const r = await fetch(`${BASE}/api/runner/${JOB}/status`, { method: "POST", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ status, run_url: RUN_URL, ...extra }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.cancel) stopForCancel();
   } catch (e) { console.log("status post failed:", e.message); }
 }
 
@@ -28,6 +37,7 @@ const specRes = await fetch(`${BASE}/api/runner/${JOB}/spec`, { headers: H });
 if (!specRes.ok) { console.error("spec failed", specRes.status, await specRes.text()); process.exit(1); }
 const spec = await specRes.json();
 const { job, lead, brief } = spec;
+if (job.cancel_req || job.status === "cancelled" || job.status === "cancelling") { console.log("This build was cancelled before it started."); process.exit(0); }
 console.log("Building:", job.title);
 await post("running", { stage: "Starting Claude Code" });
 
@@ -89,6 +99,10 @@ function describeTool(t) {
 
 const code = await new Promise(res => {
   const cp = spawn("claude", args, { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  child = cp;
+  // ask the dashboard every 15 s, so a cancel there stops the build even if GitHub's cancel is slow
+  const beat = setInterval(() => { if (Date.now() - lastPost > 12000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n") }); } }, 15000);
+  cp.on("close", () => clearInterval(beat));
   let buf = "";
   cp.stdout.on("data", d => {
     buf += d;
@@ -113,6 +127,8 @@ const code = await new Promise(res => {
   cp.on("close", res);
 });
 
+child = null;
+if (cancelled) { console.log("Build cancelled."); process.exit(0); }
 if (!existsSync(OUT)) {
   await post("failed", { stage: "No index.html was produced", error: `Claude Code exited with code ${code} without writing out/index.html. Open the run log for details.`, log: log.join("\n") });
   process.exit(1);
@@ -121,6 +137,7 @@ const size = statSync(OUT).size;
 await post("running", { stage: `Uploading sample (${(size / 1048576).toFixed(1)} MB)`, log: log.join("\n") });
 const up = await fetch(`${BASE}/api/runner/${JOB}/result`, { method: "PUT", headers: { ...H, "content-type": "text/html; charset=utf-8" }, body: readFileSync(OUT) });
 const upj = await up.json().catch(() => ({}));
+if (upj.cancel) { console.log("Build was cancelled; the sample was not saved."); process.exit(0); }
 if (!up.ok || !upj.ok) {
   await post("failed", { stage: "Upload failed", error: upj.error || "Upload failed with " + up.status, log: log.join("\n") });
   process.exit(1);
