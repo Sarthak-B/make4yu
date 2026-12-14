@@ -420,6 +420,44 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
+/* Claude picker */
+.cpick{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cpick>small{font-size:.78rem;color:var(--ink-2);margin-right:2px}
+.cbtn{display:inline-flex;align-items:center;gap:8px;padding:7px 12px 7px 9px;border-radius:12px;border:1px solid var(--line-2);background:var(--bg-2);font-size:.82rem;transition:all .25s var(--ease,ease);position:relative}
+.cbtn:hover{border-color:color-mix(in srgb,var(--violet) 50%,var(--line-2))}
+.cbtn .cav{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:.7rem;font-weight:800;background:var(--surface-2);color:var(--ink-2);transition:all .25s}
+.cbtn small{color:var(--ink-2);font-size:.72rem}
+.cbtn[aria-checked="true"]{border-color:var(--violet);background:var(--vt);box-shadow:0 0 0 3px var(--vt)}
+.cbtn[aria-checked="true"] .cav{background:var(--violet);color:#fff;transform:rotate(-6deg) scale(1.05)}
+.cbtn .busy{width:7px;height:7px;border-radius:50%;background:var(--violet-2);box-shadow:0 0 0 0 var(--violet-2);animation:pulse 1.6s infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--violet-2) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.jclaude{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;color:var(--ink-2);padding:2px 8px;border-radius:99px;background:var(--bg-2);border:1px solid var(--line);margin-top:6px}
+/* admin: Claude accounts */
+.clist{display:grid;gap:10px}
+.crow2{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg-2)}
+.crow2 .cav{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-weight:800;background:var(--vt);color:var(--violet-2)}
+.crow2 input{padding:8px 10px;border-radius:10px;font-weight:700}
+.crow2 .meta{font-size:.74rem;color:var(--ink-2);margin-top:4px;line-height:1.5}
+.crow2 .acts{grid-column:2;display:flex;gap:6px;flex-wrap:wrap}
+.crow2 .acts .btn{height:32px;padding:0 10px;font-size:.78rem}
+.cmini{grid-column:1/-1;display:grid;gap:8px}
+.term{position:relative;background:#06090A;color:#D6F5E3;border:1px solid var(--line-2);border-radius:12px;padding:12px 44px 12px 12px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all}
+.term .cp{position:absolute;top:8px;right:8px;width:30px;height:30px;border-radius:8px;border:1px solid #2a3530;color:#D6F5E3;display:grid;place-items:center;background:#0d1412}
+.term .cp:hover{background:#15201c}
+.steps{display:grid;gap:10px;counter-reset:st}
+.steps>div{display:grid;gap:6px}
+.steps b.n{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--vt);color:var(--violet-2);font-size:.72rem;margin-right:6px}
+.ostabs{display:flex;gap:6px}
+.ostabs button{padding:5px 10px;border-radius:8px;border:1px solid var(--line-2);font-size:.76rem;color:var(--ink-2)}
+.ostabs button[aria-pressed="true"]{background:var(--vt);border-color:var(--violet);color:var(--ink)}
+.waiting{display:flex;align-items:center;gap:8px;font-size:.82rem;color:var(--ink-2)}
+.waiting .spin{width:12px;height:12px;border-radius:50%;border:2px solid var(--violet);border-right-color:transparent;animation:spin .8s linear infinite}
+.skillcard{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start}
+.skillcard .ico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--ok-t,rgba(52,211,153,.12));color:var(--ok)}
+.skillcard .parts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.skillcard .parts span{font-size:.72rem;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--ink-2)}
+@media (max-width:520px){.crow2 .acts{grid-column:1/-1}}
+.steps>.ostabs{display:flex}
 /* passcode + admin */
 .pc{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 32px));height:max-content;background:var(--surface);border:1px solid var(--line-2);border-radius:22px;padding:26px;display:grid;gap:14px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:pcIn .4s var(--spring,cubic-bezier(.3,1.4,.5,1))}
 .pc .lockico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--vt);color:var(--violet-2)}
@@ -529,6 +567,7 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
           <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--violet-2)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Build a sample from a prompt</h2>
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
           <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
+          <div class="cpick" id="cpick" role="radiogroup" aria-label="Which Claude builds it" hidden></div>
           <div class="quotaline" id="quota" hidden></div>
           <div class="crow">
             <div class="chips" id="ideas">
@@ -588,6 +627,7 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
   <div class="lockico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
   <h3 id="passTitle">Enter build passcode</h3>
   <p id="passSub">Every sample build needs the passcode.</p>
+  <div class="cpick" id="passPick" role="radiogroup" aria-label="Which Claude builds it" hidden></div>
   <div class="quota" id="passQuota"></div>
   <input type="password" id="passIn" placeholder="Passcode" autocomplete="off" required>
   <div class="err" id="passErr"></div>
@@ -674,16 +714,24 @@ function renderUsage(u){
   if(!b)b=`<p class="u-empty">Set a monthly budget to see how much is left. <button type="button" data-budget>Set budget</button></p>`;
   b=dailyMeters(u.limits)+b;
   $("#uBudgetBox").innerHTML=b;
-  const pl=u.plan,rows=[];
-  const lim=(k,lbl)=>{const x=pl&&pl[k];if(!x||x.utilization==null)return;const used=+x.utilization;const r=x.resets_at?new Date(x.resets_at):null;
+  const planRows=(pl,name)=>{const rows=[];const lim=(k,lbl)=>{const x=pl&&pl[k];if(!x||x.utilization==null)return;const used=+x.utilization;const r=x.resets_at?new Date(x.resets_at):null;
     rows.push(meter(lbl,used,100,v=>Math.round(v)+"%",r?"resets "+r.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"",true))};
-  lim("five_hour","5-hour limit");lim("seven_day","Weekly limit");lim("seven_day_opus","Weekly Opus limit");
-  $("#uPlanBox").innerHTML=rows.length?`<div style="display:grid;gap:14px">${rows.join("")}<p class="note u-empty">${esc(st.plan_name||"Claude plan")} limits · checked ${ago(pl._at)}</p></div>`
-    :`<p class="u-empty">${esc(st.plan_name||"Claude plan")} limits show here after the next build, when your subscription token reports them.</p>`;
+    lim("five_hour",(name?name+" · ":"")+"5-hour limit");lim("seven_day",(name?name+" · ":"")+"Weekly limit");lim("seven_day_opus",(name?name+" · ":"")+"Weekly Opus limit");return rows};
+  setClaudes(u.claudes||[]);
+  let pb="";
+  if((u.claudes||[]).length){
+    pb=u.claudes.map(c=>{const rows=planRows(c.plan,c.name);return rows.length?`<div style="display:grid;gap:14px">${rows.join("")}<p class="note u-empty">${esc(c.name)} · checked ${ago(c.plan_at)}</p></div>`
+      :`<p class="u-empty"><b>${esc(c.name)}</b>: plan limits show after its next build. ${fmtTok(c.tok_today)} tokens today.</p>`}).join("");
+  }else{
+    const rows=planRows(u.plan,"");
+    pb=rows.length?`<div style="display:grid;gap:14px">${rows.join("")}<p class="note u-empty">${esc(st.plan_name||"Claude plan")} limits · checked ${ago(u.plan._at)}</p></div>`
+      :`<p class="u-empty">${esc(st.plan_name||"Claude plan")} limits show here after the next build, when your subscription token reports them.</p>`;
+  }
+  $("#uPlanBox").innerHTML=`<div style="display:grid;gap:16px">${pb}</div>`;
   requestAnimationFrame(()=>$$("#usage .bar2 i").forEach(i=>i.style.width=i.dataset.w+"%"));
   // live builds
   const live=(u.live||[]);$("#uLive").classList.toggle("hide",!live.length);
-  $("#uLiveBox").innerHTML=live.map(j=>`<div class="u-run"><b>${esc(j.title)}</b><span class="big" data-tok="${tokOf(j)}">${fmtTok(tokOf(j))}</span>
+  $("#uLiveBox").innerHTML=live.map(j=>`<div class="u-run"><b>${esc(j.title)}${j.claude_name?` · <span style="color:var(--violet-2)">${esc(j.claude_name)}</span>`:""}</b><span class="big" data-tok="${tokOf(j)}">${fmtTok(tokOf(j))}</span>
     <div class="sub"><span>Input <b>${fmtTok(j.in_tok)}</b></span><span>Output <b>${fmtTok(j.out_tok)}</b></span><span>Cache <b>${fmtTok((+j.cache_r||0)+(+j.cache_w||0))}</b></span><span>${j.turns||0} turns</span>${j.model?`<span>${esc(j.model)}</span>`:""}<span>cost shows when the build ends</span></div></div>`).join("");
   drawChart(u.days||[]);
 }
@@ -888,7 +936,8 @@ async function makeSample(leadId,prompt,btn){
   return askPass(title,async pc=>{
     if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
     try{
-      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc}});
+      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined}});
+      if(!r.ok&&r.code==="claude"){await loadClaudes();return{retry:r.error}}
       if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
       toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
     }catch(e){if(e.message!=="login")toast(e.message);return{done:false}}
@@ -902,7 +951,7 @@ function askPass(title,run){
   const L=USAGE&&USAGE.limits,q=[];
   if(L&&L.builds_day!=null)q.push(`<span><b>${Math.max(0,L.builds_day-L.used.builds)}</b> of ${L.builds_day} builds left today</span>`);
   if(L&&L.tokens_day)q.push(`<span><b>${fmtTok(Math.max(0,L.tokens_day-L.used.tokens))}</b> tokens left today</span>`);
-  $("#passQuota").innerHTML=q.join("");$("#passQuota").hidden=!q.length;
+  $("#passQuota").innerHTML=q.join("");$("#passQuota").hidden=!q.length;paintPickers();
   inp.value="";err.textContent="";go.disabled=false;d.showModal();setTimeout(()=>inp.focus(),60);
   return new Promise(res=>{
     const end=v=>{f.onsubmit=null;$("#passCancel").onclick=null;d.oncancel=null;closeDlg(d);res(v)};
@@ -929,9 +978,120 @@ function renderQuota(L){
   el.innerHTML=`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Passcode needed · ${parts.join(" · ")}${out?" · limit reached, resets at midnight":""}`;
   el.classList.toggle("out",out);el.hidden=false;
 }
+/* Claude accounts */
+let CLAUDES=[],CHOSEN=S.get("sb-claude")||"";
+function setClaudes(list){CLAUDES=list||[];if(CLAUDES.length&&!CLAUDES.some(c=>c.id===CHOSEN))CHOSEN=CLAUDES[0].id;paintPickers()}
+async function loadClaudes(){const r=await api("/api/claudes").catch(()=>null);if(r&&r.ok)setClaudes(r.claudes)}
+const cNum=c=>(String(c.name).match(/\d+/)||[String(c.name).trim()[0]||"C"])[0].slice(0,2).toUpperCase();
+function paintPickers(){
+  ["#cpick","#passPick"].forEach(sel=>{const el=$(sel);if(!el)return;
+    if(!CLAUDES.length){el.hidden=true;el.innerHTML="";return}
+    el.hidden=false;
+    el.innerHTML=`<small>Build with</small>`+CLAUDES.map(c=>`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" data-cl="${esc(c.id)}" title="${esc(c.name)}: ${fmtTok(c.tok_today)} tokens today${c.busy?" · building now":""}">
+      <span class="cav">${esc(cNum(c))}</span>${esc(c.name)}${c.busy?'<i class="busy" aria-label="building"></i>':""}<small>${fmtTok(c.tok_today)}</small></button>`).join("");
+  });
+}
+document.addEventListener("click",e=>{const b=e.target.closest(".cbtn[data-cl]");if(!b)return;CHOSEN=b.dataset.cl;S.set("sb-claude",CHOSEN);paintPickers()});
+document.addEventListener("keydown",e=>{const b=e.target.closest&&e.target.closest(".cbtn[data-cl]");if(!b||!["ArrowLeft","ArrowRight"].includes(e.key))return;
+  const all=[...b.parentNode.querySelectorAll(".cbtn")],i=all.indexOf(b),n=all[(i+(e.key==="ArrowRight"?1:-1)+all.length)%all.length];n.click();b.parentNode.querySelector(`[data-cl="${n.dataset.cl}"]`).focus()});
+const ORIGIN=location.origin;
+function termCmd(code,os){
+  if(os==="win")return `$s = Read-Host "Paste the token" -AsSecureString; $t = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s)); Invoke-RestMethod -Method Post -Uri "${ORIGIN}/api/claudes/connect" -ContentType "application/json" -Body (@{code="${code}";token=$t} | ConvertTo-Json); Remove-Variable s,t`;
+  return `printf "Paste the token: "; read -rs T; echo; curl -sS -X POST "${ORIGIN}/api/claudes/connect" -H "content-type: application/json" -d "{\\"code\\":\\"${code}\\",\\"token\\":\\"$T\\"}"; echo; unset T`;
+}
+function termBox(txt){return `<div class="term"><span>${esc(txt)}</span><button type="button" class="cp" data-copy="${esc(txt)}" aria-label="Copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>`}
+document.addEventListener("click",async e=>{const c=e.target.closest("[data-copy]");if(!c)return;try{await navigator.clipboard.writeText(c.dataset.copy);toast("Copied")}catch{toast("Select the text and copy it")}});
+let CONNECT_POLL=null;
+function claudesHtml(a){
+  const list=a.claudes||[];
+  return `<fieldset><legend>Claude accounts</legend>
+    <p class="hint">Each build runs on the Claude you pick. Every one still needs the build passcode and counts toward the daily limits.${list.length?"":" With none connected, builds use the repo's CLAUDE_CODE_OAUTH_TOKEN secret."}</p>
+    <div class="clist">${list.map((c,i)=>`<div class="crow2" data-cid="${esc(c.id)}">
+      <span class="cav">${esc(cNum(c))}</span>
+      <div><input type="text" value="${esc(c.name)}" data-cname aria-label="Name">
+        <div class="meta">${c.kind==="api"?"API key":"Subscription token"} ${esc(c.hint||"")} · ${fmtTok(c.tok_today)} today · ${c.builds_today} build${c.builds_today==1?"":"s"} today · ${fmtTok(c.tok_month)} this month${c.last_used?" · last used "+ago(c.last_used):" · not used yet"}${c.busy?' · <b style="color:var(--violet-2)">building now</b>':""}</div></div>
+      <div class="acts">
+        ${i>0?`<button type="button" class="btn btn-g" data-cmove="-1" title="Move up" aria-label="Move up">↑</button>`:""}
+        <button type="button" class="btn btn-g" data-crename>Save name</button>
+        <button type="button" class="btn btn-g" data-creplace>New token</button>
+        <button type="button" class="btn btn-x" data-cremove>Remove</button>
+      </div>
+      <div class="cmini" data-cslot hidden></div>
+    </div>`).join("")}</div>
+    <div id="cAdd" class="cmini" style="padding-top:4px"><button type="button" class="btn btn-v btn-s" id="cAddBtn" style="justify-self:start">+ Connect a Claude</button></div>
+  </fieldset>`;
+}
+function connectForm(slot,{id,name}){
+  slot.hidden=false;
+  slot.innerHTML=`<div class="steps">
+    ${id?"":`<label style="display:grid;gap:6px;font-size:.84rem;color:var(--ink-2)">Name<input type="text" data-newname value="${esc(name)}"></label>`}
+    <div class="ostabs" role="group" aria-label="How to connect"><button type="button" aria-pressed="true" data-way="term">From a terminal</button><button type="button" aria-pressed="false" data-way="paste">Paste a token</button></div>
+    <div data-waybox></div>
+    <button type="button" class="btn btn-g btn-s" data-cclose style="justify-self:start">Cancel</button></div>`;
+  const box=slot.querySelector("[data-waybox]");
+  const nm=()=>id?name:(slot.querySelector("[data-newname]").value.trim()||name);
+  async function showTerm(){
+    clearInterval(CONNECT_POLL);
+    box.innerHTML=`<div class="waiting"><span class="spin"></span>Making a one-time code…</div>`;
+    const r=await api("/api/claudes/code",{method:"POST",body:{name:nm(),id}});
+    if(!r.ok){box.innerHTML=`<div class="err">${esc(r.error||"Could not make a code")}</div>`;return}
+    let os=/Win/.test(navigator.platform)?"win":"mac";
+    const draw=()=>{box.innerHTML=`
+      <div><b class="n">1</b>On the computer signed in to <b>${esc(r.name)}</b>'s Claude account, open a terminal and run this. It opens the browser to sign in and then prints a long token that starts with <b>sk-ant-oat</b>.</div>
+      ${termBox("claude setup-token")}
+      <p class="hint">No Claude Code there yet? Install it first: <code>npm install -g @anthropic-ai/claude-code</code></p>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b class="n">2</b>Run this, then paste the token when it asks. It's hidden as you paste and goes straight here.</div>
+        <div class="ostabs"><button type="button" aria-pressed="${os==="mac"}" data-os="mac">Mac / Linux</button><button type="button" aria-pressed="${os==="win"}" data-os="win">Windows</button></div></div>
+      ${termBox(termCmd(r.code,os))}
+      <div class="waiting" data-wait><span class="spin"></span>Waiting for ${esc(r.name)} to connect · code ${esc(r.code)} works for 15 minutes, once</div>`;
+      box.querySelectorAll("[data-os]").forEach(b=>b.onclick=()=>{os=b.dataset.os;draw()});};
+    draw();
+    CONNECT_POLL=setInterval(async()=>{if(!$("#adminDlg").open){clearInterval(CONNECT_POLL);return}
+      const st=await api("/api/claudes/code/"+encodeURIComponent(r.code)).catch(()=>null);
+      if(st&&st.used){clearInterval(CONNECT_POLL);toast(r.name+" connected");await loadAdmin();renderAdmin();loadClaudes();loadUsage()}
+      else if(st&&st.expired){clearInterval(CONNECT_POLL);const w=box.querySelector("[data-wait]");if(w)w.innerHTML='The code expired. <button type="button" class="btn btn-g btn-s" data-renew>Make a new one</button>';const n=box.querySelector("[data-renew]");if(n)n.onclick=showTerm}},3000);
+  }
+  function showPaste(){
+    clearInterval(CONNECT_POLL);
+    box.innerHTML=`<p class="hint">Run <code>claude setup-token</code> on the computer signed in to that Claude account and paste the token (or an sk-ant-api key). It's encrypted before it's stored.</p>
+      <input type="password" data-tok placeholder="sk-ant-oat01-…" autocomplete="off">
+      <div class="err" data-terr></div>
+      <button type="button" class="btn btn-v btn-s" data-tsave style="justify-self:start">${id?"Save new token":"Connect"}</button>`;
+    box.querySelector("[data-tsave]").onclick=async()=>{const t=box.querySelector("[data-tok]").value.trim();if(!t)return;
+      const r=id?await api("/api/claudes/"+id,{method:"POST",body:{token:t}}):await api("/api/claudes",{method:"POST",body:{name:nm(),token:t}});
+      if(!r.ok){box.querySelector("[data-terr]").textContent=r.error||"Could not save";return}
+      toast(id?"Token replaced":nm()+" connected");await loadAdmin();renderAdmin();loadClaudes();loadUsage()};
+    setTimeout(()=>box.querySelector("[data-tok]").focus(),50);
+  }
+  slot.querySelectorAll("[data-way]").forEach(b=>b.onclick=()=>{slot.querySelectorAll("[data-way]").forEach(x=>x.setAttribute("aria-pressed",x===b));b.dataset.way==="term"?showTerm():showPaste()});
+  slot.querySelector("[data-cclose]").onclick=()=>{clearInterval(CONNECT_POLL);if(id){slot.hidden=true;slot.innerHTML=""}else renderAdmin()};
+  showTerm();
+}
+function wireClaudes(a){
+  const add=$("#cAddBtn");if(add)add.onclick=async()=>{const n=(a.claudes||[]).length;let nx=1;const used=new Set((a.claudes||[]).map(c=>c.name.toLowerCase()));while(used.has("claude "+nx))nx++;connectForm($("#cAdd"),{name:"Claude "+nx})};
+  $$("#admBody .crow2").forEach(row=>{const id=row.dataset.cid,c=(a.claudes||[]).find(x=>x.id===id);
+    row.querySelector("[data-crename]").onclick=async()=>{const name=row.querySelector("[data-cname]").value.trim();if(!name)return;const r=await api("/api/claudes/"+id,{method:"POST",body:{name}});if(r.ok){toast("Renamed");await loadAdmin();renderAdmin();loadClaudes();loadJobs()}else toast(r.error)};
+    row.querySelector("[data-creplace]").onclick=()=>connectForm(row.querySelector("[data-cslot]"),{id,name:c.name});
+    row.querySelector("[data-cremove]").onclick=async()=>{if(!confirm(`Remove ${c.name}? Its token is deleted from the dashboard. Builds it already made stay.`))return;
+      const r=await api("/api/claudes/"+id,{method:"DELETE"});if(r.ok){toast(c.name+" removed");await loadAdmin();renderAdmin();loadClaudes();loadUsage()}else toast(r.error||"Could not remove")};
+    const mv=row.querySelector("[data-cmove]");if(mv)mv.onclick=async()=>{await api("/api/claudes/"+id,{method:"POST",body:{move:-1}});await loadAdmin();renderAdmin();loadClaudes()};
+  });
+}
+let SKILL=null;
+function skillHtml(){
+  const k=SKILL;
+  return `<fieldset><legend>Website skill</legend><div class="skillcard"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+    <div><b>stunning-site-builder</b> is built into every build
+      <p class="hint" style="margin-top:4px">It lives in the dashboard's repo and is loaded fresh for each build, so any Claude you connect uses it right away. Nothing to install on the Claude accounts.${k&&k.updated_at?` Last updated ${ago(k.updated_at)}${k.message?` · “${esc(k.message.slice(0,70))}”`:""}.`:""}</p>
+      ${k&&k.parts?`<div class="parts">${k.parts.map(p=>`<span>${esc(p)}</span>`).join("")}${k.files?`<span>${k.files} files</span>`:""}</div>`:""}
+      ${k?`<a class="btn btn-g btn-s" style="margin-top:10px" href="${esc(k.url)}" target="_blank" rel="noopener">View the skill on GitHub ↗</a>`:""}</div></div></fieldset>`;
+}
+
 /* admin */
 let ADMIN=null;
-async function loadAdmin(){const r=await api("/api/admin").catch(()=>null);if(r&&r.ok){ADMIN=r;$("#adminBtn").classList.toggle("on",!!r.admin)}return r}
+async function loadAdmin(){const r=await api("/api/admin").catch(()=>null);if(r&&r.ok){ADMIN=r;$("#adminBtn").classList.toggle("on",!!r.admin);
+  if(r.admin){const c=await api("/api/claudes").catch(()=>null);if(c&&c.ok){ADMIN.claudes=c.claudes;setClaudes(c.claudes)}
+    if(!SKILL)api("/api/skill").then(k=>{if(k&&k.ok){SKILL=k;const f=$("#skillBox");if(f)f.innerHTML=skillHtml()}}).catch(()=>{})}}return r}
 async function openAdmin(){const d=$("#adminDlg");await loadAdmin();renderAdmin();if(!d.open)d.showModal()}
 const numIn=v=>String(v??"").replace(/[,_\s]/g,"");
 function renderAdmin(){
@@ -961,6 +1121,7 @@ function renderAdmin(){
       <label>Tokens per day<input type="text" inputmode="numeric" id="aTokens" value="${L.tokens_day??""}" placeholder="e.g. 20000000"></label></div>
       <p class="hint">New builds are refused once a limit is used up, and a running build is stopped the moment the day's tokens reach the limit. Limits reset at midnight India time. Leave a box empty for no limit.</p>
     </fieldset>
+    ${claudesHtml(a)}
     <fieldset><legend>Build passcode</legend>
       <label>New build passcode<input type="password" id="aBuildPass" autocomplete="new-password" placeholder="${a.has_build_passcode?"Leave empty to keep the current one":"At least 4 characters"}"></label>
       <p class="hint">${a.has_build_passcode?'<span class="ok">A build passcode is set.</span> ':"No build passcode yet: until you set one, only the admin passcode starts builds. "}Share it with whoever should be able to start builds. Your admin passcode always works too.</p>
@@ -974,10 +1135,13 @@ function renderAdmin(){
       ${a.admin_via_secret?'<p class="hint">Your admin passcode is the ADMIN_PASSCODE secret in Cloudflare. Change it there.</p>':`<div class="two"><label>New admin passcode<input type="password" id="aAdm1" autocomplete="new-password" placeholder="At least 8 characters"></label>
       <label>Repeat it<input type="password" id="aAdm2" autocomplete="new-password"></label></div><p class="hint">Changing it signs every other device out of admin.</p>`}
     </fieldset>
+    <div id="skillBox">${skillHtml()}</div>
     <div class="err" id="aErr"></div>
     <div class="row" style="display:flex;gap:10px;justify-content:space-between"><button class="btn btn-g btn-s" type="button" id="aLock">Lock admin</button><button class="btn btn-v btn-s" type="submit">Save changes</button></div>
   </form>`;
+  wireClaudes(a);
   $("#aLock").onclick=async()=>{await fetch("/api/admin/logout");await loadAdmin();renderAdmin();toast("Admin locked")};
+  $("#admForm").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest(".crow2,.cmini")){e.preventDefault();const r=e.target.closest(".crow2");if(r&&e.target.matches("[data-cname]"))r.querySelector("[data-crename]").click()}});
   $("#admForm").onsubmit=async e=>{e.preventDefault();$("#aErr").textContent="";
     const a1=$("#aAdm1"),a2=$("#aAdm2");
     if(a1&&a1.value&&a1.value!==a2.value){$("#aErr").textContent="The two admin passcodes don't match";return}
@@ -1006,6 +1170,7 @@ function jobHtml(j){
   const gs=j.gh_state||"";
   return `<li class="job${live?" active":""} ${esc(j.status)}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
+    ${j.claude_name?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc(j.claude_name)}</span>`:""}
     ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Cancelling the GitHub run…":(j.stage||"Working"))}</div><div class="bar"><i></i></div>`:""}
     ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
     ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}

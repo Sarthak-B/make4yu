@@ -68,3 +68,11 @@ npx wrangler dev
 - **Daily limits** reset at midnight India time (`TZ_OFFSET_MIN`). New builds are refused once a limit is used up, and a running build is stopped as soon as the day's tokens reach the limit.
 - Passcodes are stored only as PBKDF2 hashes. 5 wrong tries from one address locks that address for 15 minutes.
 - Forgot the admin passcode? Add an `ADMIN_PASSCODE` secret to the Worker in Cloudflare: it overrides the one set in the panel.
+
+## Several Claude accounts (Claude 1, 2, 3…)
+- Admin panel → **Claude accounts** → **Connect a Claude**. Two ways:
+  - **From a terminal**: run `claude setup-token` on the computer signed in to that Claude account, then run the command the panel shows and paste the token. It uses a one-time code (15 min) and sends the token straight to the dashboard.
+  - **Paste a token**: paste the `sk-ant-oat…` token (or an `sk-ant-api…` key) into the panel.
+- Rename, reorder, replace the token or remove any Claude there. Tokens are encrypted (AES-GCM, key from `TOKEN_KEY` or `BUILD_KEY`) and never sent back to the browser; the runner gets the token only with the build key and masks it in the GitHub log.
+- Pick the Claude under the prompt box or in the passcode window. Every build still needs the build passcode and counts toward the daily limits. With no Claude connected, builds use the repo's `CLAUDE_CODE_OAUTH_TOKEN` secret.
+- The stunning-site-builder skill lives in `samplebuild/skill` and is loaded for every build, so a newly connected Claude needs nothing installed.

@@ -35,7 +35,10 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
   "ALTER TABLE jobs ADD COLUMN cache_w INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN cache_r INTEGER DEFAULT 0",
   "ALTER TABLE jobs ADD COLUMN cost_usd REAL DEFAULT 0", "ALTER TABLE jobs ADD COLUMN turns INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN model TEXT",
   "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, at TEXT)","ALTER TABLE jobs ADD COLUMN run_id TEXT", "ALTER TABLE jobs ADD COLUMN cancel_req INTEGER DEFAULT 0",
-  "ALTER TABLE jobs ADD COLUMN cancel_sent INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_at INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_state TEXT"];
+  "ALTER TABLE jobs ADD COLUMN cancel_sent INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_at INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_state TEXT",
+  `CREATE TABLE IF NOT EXISTS claudes (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT, token_enc TEXT, hint TEXT, sort INTEGER DEFAULT 0,
+    plan TEXT, plan_at TEXT, last_used TEXT, created_at TEXT, updated_at TEXT)`,
+  "ALTER TABLE jobs ADD COLUMN claude_id TEXT", "ALTER TABLE jobs ADD COLUMN claude_name TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -150,6 +153,124 @@ async function stopForLimit(env, id) {
   await env.DB.prepare("UPDATE jobs SET status='cancelled', stage='Stopped at daily token limit', error=?, cancel_req=1, finished_at=?, updated_at=? WHERE id=?").bind(msg, t, t, id).run();
   await cancelRun(env, j).catch(() => false);
   await setLeadAfter(env, j.lead_id);
+}
+
+// ---------- Claude accounts (tokens encrypted with AES-GCM; the key comes from a Worker secret) ----------
+async function tokKey(env) {
+  const raw = await crypto.subtle.digest("SHA-256", enc.encode("sb-claude-tokens|" + (env.TOKEN_KEY || env.BUILD_KEY || "")));
+  return crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+async function sealTok(env, t) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  return b64u(iv) + "." + b64u(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await tokKey(env), enc.encode(t)));
+}
+async function openTok(env, s) {
+  try { const [iv, ct] = String(s).split("."); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64u(iv) }, await tokKey(env), unb64u(ct))); }
+  catch { return null; }
+}
+function tokKind(t) {
+  t = String(t || "").trim();
+  if (/^sk-ant-oat\d*-[\w-]{20,400}$/.test(t)) return "oauth";
+  if (/^sk-ant-api\d*-[\w-]{20,400}$/.test(t)) return "api";
+  return null;
+}
+const hintOf = t => "…" + String(t).trim().slice(-4);
+async function nextName(env) {
+  const { results } = await env.DB.prepare("SELECT name FROM claudes").all();
+  const used = new Set(results.map(r => r.name.toLowerCase()));
+  for (let i = 1; ; i++) if (!used.has("claude " + i)) return "Claude " + i;
+}
+async function saveClaude(env, { id, name, token }) {
+  const t = now(), kind = tokKind(token);
+  if (!kind) throw new Error("That doesn't look like a Claude token. It starts with sk-ant-oat (from claude setup-token) or sk-ant-api (an API key).");
+  const sealed = await sealTok(env, token.trim());
+  if (id && await env.DB.prepare("SELECT 1 FROM claudes WHERE id=?").bind(id).first()) {
+    await env.DB.prepare("UPDATE claudes SET kind=?, token_enc=?, hint=?, name=COALESCE(?,name), updated_at=? WHERE id=?").bind(kind, sealed, hintOf(token), name || null, t, id).run();
+    return id;
+  }
+  id = "cl_" + rid(8);
+  const max = await env.DB.prepare("SELECT COALESCE(MAX(sort),0) m FROM claudes").first();
+  await env.DB.prepare("INSERT INTO claudes (id,name,kind,token_enc,hint,sort,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)")
+    .bind(id, String(name || await nextName(env)).slice(0, 40), kind, sealed, hintOf(token), (max.m || 0) + 1, t, t).run();
+  return id;
+}
+async function listClaudes(env) {
+  const start = dayStart(env), month = new Date(Date.now() + tzMs(env)).toISOString().slice(0, 7) + "-01";
+  const { results } = await env.DB.prepare(`SELECT c.id, c.name, c.kind, c.hint, c.sort, c.plan, c.plan_at, c.last_used, c.created_at,
+      (SELECT COALESCE(SUM(${TOK}),0) FROM jobs j WHERE j.claude_id=c.id AND j.created_at>=?) AS tok_today,
+      (SELECT COUNT(*) FROM jobs j WHERE j.claude_id=c.id AND j.created_at>=?) AS builds_today,
+      (SELECT COALESCE(SUM(${TOK}),0) FROM jobs j WHERE j.claude_id=c.id AND j.created_at>=?) AS tok_month,
+      (SELECT COUNT(*) FROM jobs j WHERE j.claude_id=c.id AND j.status IN ('queued','running','cancelling')) AS busy
+    FROM claudes c ORDER BY c.sort, c.created_at`).bind(start, start, month).all();
+  return results.map(r => ({ ...r, plan: r.plan ? JSON.parse(r.plan) : null }));
+}
+async function claudesApi(req, env, url, path, method) {
+  if (path === "/api/claudes" && method === "GET") return json({ ok: true, claudes: await listClaudes(env) });
+  if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403);
+  const b = method === "GET" || method === "DELETE" ? {} : await req.json().catch(() => ({}));
+  let mm;
+  if (path === "/api/claudes" && method === "POST") {
+    try { const id = await saveClaude(env, { name: b.name ? String(b.name).trim() : null, token: String(b.token || "") }); return json({ ok: true, id }); }
+    catch (e) { return bad(e.message); }
+  }
+  if (path === "/api/claudes/code" && method === "POST") { // one-time code for connecting from a terminal
+    const code = rid(4) + "-" + rid(4), name = b.name ? String(b.name).trim().slice(0, 40) : await nextName(env);
+    await setRaw(env, "connect:" + code, { name, id: b.id || null, exp: Date.now() + 15 * 60e3 });
+    return json({ ok: true, code, name, expires_in: 900 });
+  }
+  if ((mm = path.match(/^\/api\/claudes\/code\/([\w-]+)$/)) && method === "GET") {
+    const r = await getRaw(env, "connect:" + mm[1]);
+    return json({ ok: true, used: !r || !!r.used, id: r?.done_id || null, expired: !!r && !r.used && r.exp < Date.now() });
+  }
+  if ((mm = path.match(/^\/api\/claudes\/(cl_\w+)$/))) {
+    const id = mm[1];
+    if (method === "DELETE") {
+      const busy = await env.DB.prepare("SELECT 1 FROM jobs WHERE claude_id=? AND status IN ('queued','running','cancelling') LIMIT 1").bind(id).first();
+      if (busy) return bad("This Claude is building right now. Cancel that build first.", 409);
+      await env.DB.prepare("DELETE FROM claudes WHERE id=?").bind(id).run();
+      return json({ ok: true });
+    }
+    if (method === "POST") {
+      if (b.token) { try { await saveClaude(env, { id, name: b.name ? String(b.name).trim().slice(0, 40) : null, token: String(b.token) }); } catch (e) { return bad(e.message); } }
+      else if (b.name) await env.DB.prepare("UPDATE claudes SET name=?, updated_at=? WHERE id=?").bind(String(b.name).trim().slice(0, 40), now(), id).run();
+      if (b.move) { // reorder: move up/down
+        const list = (await listClaudes(env)).map(c => c.id), i = list.indexOf(id), k = i + (b.move < 0 ? -1 : 1);
+        if (i >= 0 && k >= 0 && k < list.length) { [list[i], list[k]] = [list[k], list[i]]; await env.DB.batch(list.map((x, n) => env.DB.prepare("UPDATE claudes SET sort=? WHERE id=?").bind(n + 1, x))); }
+      }
+      return json({ ok: true });
+    }
+  }
+  return bad("not found", 404);
+}
+// Called from a terminal with the one-time code (no dashboard login): stores the token for the named Claude
+async function connectClaude(req, env) {
+  const lock = await lockedMins(env, req, "connect");
+  if (lock) return bad(`Too many tries. Wait ${lock} min.`, 429);
+  const b = await req.json().catch(() => ({}));
+  const code = String(b.code || "").trim(), r = code && await getRaw(env, "connect:" + code);
+  if (!r || r.used || r.exp < Date.now()) { await noteFail(env, req, "connect"); return bad("This connect code is wrong or expired. Make a new one in the Admin panel.", 401); }
+  try {
+    const id = await saveClaude(env, { id: r.id, name: r.id ? null : r.name, token: String(b.token || "") });
+    await setRaw(env, "connect:" + code, { ...r, used: true, done_id: id });
+    const c = await env.DB.prepare("SELECT name FROM claudes WHERE id=?").bind(id).first();
+    return json({ ok: true, connected: c.name, message: `${c.name} is connected to samplebuild.make4yu.com. You can close this terminal.` });
+  } catch (e) { return bad(e.message); }
+}
+// The skill every build uses lives in the repo (samplebuild/skill), so a new Claude needs nothing installed
+async function skillInfo(env) {
+  const base = `${env.GITHUB_API || "https://api.github.com"}/repos/${env.GITHUB_REPO}`;
+  const h = { accept: "application/vnd.github+json", "user-agent": "samplebuild", ...(env.GITHUB_TOKEN ? { authorization: "Bearer " + env.GITHUB_TOKEN } : {}) };
+  const out = { ok: true, name: "stunning-site-builder", path: "samplebuild/skill/stunning-site-builder", url: `https://github.com/${env.GITHUB_REPO}/tree/${env.GITHUB_REF || "main"}/samplebuild/skill/stunning-site-builder` };
+  try {
+    const [c, t] = await Promise.all([
+      fetch(`${base}/commits?path=samplebuild/skill&per_page=1&sha=${env.GITHUB_REF || "main"}`, { headers: h }).then(r => r.ok ? r.json() : []),
+      fetch(`${base}/git/trees/${env.GITHUB_REF || "main"}?recursive=1`, { headers: h }).then(r => r.ok ? r.json() : {}),
+    ]);
+    if (c[0]) Object.assign(out, { updated_at: c[0].commit?.committer?.date, message: (c[0].commit?.message || "").split("\n")[0], sha: c[0].sha?.slice(0, 7) });
+    const files = (t.tree || []).filter(x => x.type === "blob" && x.path.startsWith(out.path + "/"));
+    out.files = files.length; out.parts = [...new Set(files.map(x => x.path.slice(out.path.length + 1).split("/")[0]))];
+  } catch (e) { out.error = "Could not reach GitHub"; }
+  return json(out);
 }
 
 // ---------- leads ----------
@@ -371,6 +492,14 @@ async function createJob(req, env) {
     return json({ ok: false, code: "limit", error: `Daily limit reached: ${T.builds} of ${L.builds_day} builds used today. It resets at midnight.` }, 429);
   if (L.tokens_day && T.tokens >= L.tokens_day)
     return json({ ok: false, code: "limit", error: `Daily token limit reached (${Math.round(T.tokens / 1e3)}K of ${Math.round(L.tokens_day / 1e3)}K). It resets at midnight.` }, 429);
+  // 3. which Claude builds it (none connected = the repo's CLAUDE_CODE_OAUTH_TOKEN secret)
+  let claude = null;
+  const hasClaudes = await env.DB.prepare("SELECT COUNT(*) n FROM claudes").first();
+  if (hasClaudes.n) {
+    claude = body.claude_id ? await env.DB.prepare("SELECT id, name FROM claudes WHERE id=?").bind(body.claude_id).first()
+      : await env.DB.prepare("SELECT id, name FROM claudes ORDER BY sort, created_at LIMIT 1").first();
+    if (!claude) return json({ ok: false, code: "claude", error: "That Claude was removed. Pick another one." }, 400);
+  }
   const prompt = String(body.prompt || "").trim().slice(0, 4000);
   let lead = null;
   if (body.lead_id) {
@@ -382,8 +511,8 @@ async function createJob(req, env) {
   const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
   const id = (slugify(title) || "sample") + "-" + rid(6);
   const t = now();
-  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?)`)
-    .bind(id, lead ? lead.id : null, title, prompt, t, t).run();
+  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?)`)
+    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null).run();
   if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
   try {
     const runId = await dispatch(env, id);
@@ -396,7 +525,7 @@ async function createJob(req, env) {
   }
   return json({ ok: true, id });
 }
-const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model";
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name";
 async function listJobs(url, env) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
@@ -436,7 +565,17 @@ async function jobSpec(id, req, env) {
   const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
   if (!j) return bad("not found", 404);
   const lead = j.lead_id ? parseLead(await env.DB.prepare("SELECT * FROM leads WHERE id=?").bind(j.lead_id).first()) : null;
-  return json({ ok: true, job: j, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j) });
+  let claude = null;
+  if (j.claude_id) {
+    const c = await env.DB.prepare("SELECT id, name, kind, token_enc FROM claudes WHERE id=?").bind(j.claude_id).first();
+    if (!c) return json({ ok: false, error: `${j.claude_name || "The chosen Claude"} was removed from the dashboard before this build started.` }, 410);
+    const token = await openTok(env, c.token_enc);
+    if (!token) return json({ ok: false, error: `Could not unlock ${c.name}'s token (did BUILD_KEY or TOKEN_KEY change?). Reconnect it in the Admin panel.` }, 500);
+    claude = { id: c.id, name: c.name, kind: c.kind, token };
+    await env.DB.prepare("UPDATE claudes SET last_used=? WHERE id=?").bind(now(), c.id).run();
+  }
+  const { token_enc, ...jobOut } = j;
+  return json({ ok: true, job: jobOut, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j), claude });
 }
 async function jobStatus(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -477,7 +616,9 @@ async function saveUsage(env, id, b) {
       .bind(n(u.input), n(u.output), n(u.cache_write), n(u.cache_read), Math.max(0, +u.cost_usd || 0), n(u.turns), u.model ? String(u.model).slice(0, 80) : null, id).run();
   }
   if (b.plan && typeof b.plan === "object") {
-    await env.DB.prepare("INSERT INTO kv (k,v,at) VALUES ('plan',?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at").bind(JSON.stringify(b.plan).slice(0, 4000), now()).run();
+    const cj = await env.DB.prepare("SELECT claude_id FROM jobs WHERE id=?").bind(id).first();
+    if (cj && cj.claude_id) await env.DB.prepare("UPDATE claudes SET plan=?, plan_at=? WHERE id=?").bind(JSON.stringify(b.plan).slice(0, 4000), now(), cj.claude_id).run();
+    else await env.DB.prepare("INSERT INTO kv (k,v,at) VALUES ('plan',?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at").bind(JSON.stringify(b.plan).slice(0, 4000), now()).run();
   }
 }
 async function getKV(env, k) { const r = await env.DB.prepare("SELECT v, at FROM kv WHERE k=?").bind(k).first(); return r ? { ...JSON.parse(r.v), _at: r.at } : null; }
@@ -490,13 +631,14 @@ async function usage(env) {
   const since = new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10);
   const shift = `${Math.round(tzMs(env) / 6e4)} minutes`;
   const { results: days } = await env.DB.prepare(`SELECT substr(datetime(created_at, ?),1,10) AS day, ${tot} FROM jobs WHERE created_at >= ? GROUP BY day ORDER BY day`).bind(shift, since).all();
-  const { results: live } = await env.DB.prepare("SELECT id,title,status,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,started_at FROM jobs WHERE status IN ('queued','running','cancelling') ORDER BY created_at DESC").all();
+  const { results: live } = await env.DB.prepare("SELECT id,title,status,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,started_at,claude_name FROM jobs WHERE status IN ('queued','running','cancelling') ORDER BY created_at DESC").all();
   const { results: models } = await env.DB.prepare(`SELECT COALESCE(model,'unknown') AS model, ${tot} FROM jobs WHERE created_at >= ? GROUP BY model ORDER BY tokens DESC`).bind(month).all();
   const settings = (await getKV(env, "settings")) || {};
   const plan = await getKV(env, "plan");
   const limits = { ...(await getLimits(env)), used: await todayUse(env), resets_at: nextReset(env), tz_min: Math.round(tzMs(env) / 6e4) };
   const pub = { budget_usd: settings.budget_usd ?? null, budget_tokens: settings.budget_tokens ?? null, plan_name: settings.plan_name ?? null };
-  return json({ ok: true, today: t, week: w, month: m, all, days, live, models, settings: pub, limits, plan, month_start: month });
+  const claudes = (await listClaudes(env)).map(({ hint, ...c }) => c);
+  return json({ ok: true, today: t, week: w, month: m, all, days, live, models, settings: pub, limits, plan, claudes, month_start: month });
 }
 async function saveSettings(req, env) {
   const b = await req.json().catch(() => ({}));
@@ -591,6 +733,7 @@ export default {
         if (mm[2] === "status" && m === "POST") return jobStatus(mm[1], req, env);
         if (mm[2] === "result" && m === "PUT") return jobResult(mm[1], req, env);
       }
+      if (p === "/api/claudes/connect" && m === "POST") return connectClaude(req, env);
       if (p === "/api/login" && m === "POST") {
         const b = await req.json().catch(() => ({}));
         if (!env.DASH_PASSWORD) return bad("Set the DASH_PASSWORD secret on the Worker first", 500);
@@ -609,6 +752,8 @@ export default {
       if (p === "/api/import" && m === "POST") return ingest(req, env, true);
       if (p === "/api/usage" && m === "GET") return usage(env);
       if (p === "/api/admin" && m === "GET") return adminInfo(req, env);
+      if (p.startsWith("/api/claudes")) return claudesApi(req, env, url, p, m);
+      if (p === "/api/skill" && m === "GET") return skillInfo(env);
       if (p === "/api/admin/login" && m === "POST") return adminLogin(req, env);
       if (p === "/api/admin/logout") return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": "sba=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Strict" } });
       if ((p === "/api/admin/settings" || p === "/api/usage/settings") && m === "POST") {

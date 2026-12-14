@@ -35,8 +35,21 @@ async function post(status, extra = {}) {
 }
 
 const specRes = await fetch(`${BASE}/api/runner/${JOB}/spec`, { headers: H });
-if (!specRes.ok) { console.error("spec failed", specRes.status, await specRes.text()); process.exit(1); }
+if (!specRes.ok) {
+  const t = await specRes.text(); let e = ""; try { e = JSON.parse(t).error || ""; } catch {}
+  console.error("spec failed", specRes.status, e || t.slice(0, 300));
+  if (e) await post("failed", { stage: "Could not start", error: e });
+  process.exit(1);
+}
 const spec = await specRes.json();
+// The Claude picked in the dashboard: its token comes from the dashboard, masked so it never shows in the public log.
+if (spec.claude && spec.claude.token) {
+  console.log("::add-mask::" + spec.claude.token);
+  if (spec.claude.kind === "api") { process.env.ANTHROPIC_API_KEY = spec.claude.token; delete process.env.CLAUDE_CODE_OAUTH_TOKEN; }
+  else { process.env.CLAUDE_CODE_OAUTH_TOKEN = spec.claude.token; delete process.env.ANTHROPIC_API_KEY; }
+  console.log("Building with " + spec.claude.name);
+  spec.claude.token = undefined;
+} else console.log("Building with the repo's default Claude secret");
 const { job, lead, brief } = spec;
 if (job.cancel_req || job.status === "cancelled" || job.status === "cancelling") { console.log("This build was cancelled before it started."); process.exit(0); }
 ALLOW = spec.allow_tokens ?? null;
