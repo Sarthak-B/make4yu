@@ -18,18 +18,19 @@ const RUN_URL = process.env.GITHUB_RUN_ID ? `${process.env.GITHUB_SERVER_URL}/${
 if (!KEY || !JOB) { console.error("BUILD_KEY and JOB_ID are required"); process.exit(1); }
 
 const H = { "x-build-key": KEY };
-let cancelled = false, child = null;
-function stopForCancel() {
+let cancelled = false, child = null, ALLOW = null; // ALLOW = tokens this build may still use today (daily limit)
+function stopForCancel(why = "Cancelled from the dashboard") {
   if (cancelled) return;
   cancelled = true;
-  console.log("Cancelled from the dashboard: stopping Claude Code.");
+  console.log(why + ": stopping Claude Code.");
   if (child) { child.kill("SIGTERM"); setTimeout(() => child && child.kill("SIGKILL"), 5000); }
 }
 async function post(status, extra = {}) {
   try {
     const r = await fetch(`${BASE}/api/runner/${JOB}/status`, { method: "POST", headers: { ...H, "content-type": "application/json" }, body: JSON.stringify({ status, run_url: RUN_URL, ...extra }) });
     const j = await r.json().catch(() => ({}));
-    if (j.cancel) stopForCancel();
+    if (j.allow_tokens !== undefined) ALLOW = j.allow_tokens;
+    if (j.cancel) stopForCancel(j.limit ? "Daily token limit reached" : undefined);
   } catch (e) { console.log("status post failed:", e.message); }
 }
 
@@ -38,6 +39,8 @@ if (!specRes.ok) { console.error("spec failed", specRes.status, await specRes.te
 const spec = await specRes.json();
 const { job, lead, brief } = spec;
 if (job.cancel_req || job.status === "cancelled" || job.status === "cancelling") { console.log("This build was cancelled before it started."); process.exit(0); }
+ALLOW = spec.allow_tokens ?? null;
+if (ALLOW !== null && ALLOW <= 0) { console.log("Daily token limit already reached."); await post("running", { usage: { input: 0, output: 0, cache_write: 0, cache_read: 0 } }); process.exit(0); }
 console.log("Building:", job.title);
 await post("running", { stage: "Starting Claude Code", plan: await planUsage() });
 
@@ -133,7 +136,13 @@ const code = await new Promise(res => {
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
       if (!line) continue;
       let ev; try { ev = JSON.parse(line); } catch { push(line.slice(0, 300)); continue; }
-      if (ev.type === "assistant" && ev.message) addUsage(ev.message);
+      if (ev.type === "assistant" && ev.message) {
+        addUsage(ev.message);
+        // never go past the daily token limit: stop right here and let the dashboard record it
+        if (ALLOW !== null && !cancelled && U.input + U.output + U.cache_write + U.cache_read >= ALLOW) {
+          stopForCancel("Daily token limit reached"); lastPost = Date.now(); post("running", { stage: "Stopped at daily token limit", log: log.join("\n"), usage: U });
+        }
+      }
       if (ev.type === "assistant" && ev.message && Array.isArray(ev.message.content)) {
         turns++;
         for (const c of ev.message.content) {

@@ -17,7 +17,11 @@
     "GITHUB_REPO": "Sarthak-B/make4yu",
     "GITHUB_WORKFLOW": "sample-build.yml",
     "GITHUB_REF": "main",
-    "PUBLIC_URL": "https://samplebuild.make4yu.com"
+    "PUBLIC_URL": "https://samplebuild.make4yu.com",
+    // Starter admin passcode (PBKDF2 hash only). Change the passcode in the dashboard's Admin panel; the
+    // ADMIN_PASSCODE secret, if you add one, overrides both and is the recovery route if it's ever forgotten.
+    "ADMIN_HASH": "pbkdf2$100000$OnykCJTnXPELZ4XF4vmAAg$y_zyalQmDiuI3EhUfGZvyyPlX-kSS7C-8a69gKB03Hs",
+    "TZ_OFFSET_MIN": "330"  // daily limits reset at midnight India time
   }
-  // Secrets (Settings → Variables and Secrets): DASH_PASSWORD, INGEST_KEY, BUILD_KEY, GITHUB_TOKEN
+  // Secrets (Settings → Variables and Secrets): DASH_PASSWORD, INGEST_KEY, BUILD_KEY, GITHUB_TOKEN, optional ADMIN_PASSCODE
 }

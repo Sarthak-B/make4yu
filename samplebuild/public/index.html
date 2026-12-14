@@ -419,6 +419,34 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
   .top .hide-m{display:none}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* passcode + admin */
+.pc{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 32px));height:max-content;background:var(--surface);border:1px solid var(--line-2);border-radius:22px;padding:26px;display:grid;gap:14px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:pcIn .4s var(--spring,cubic-bezier(.3,1.4,.5,1))}
+.pc .lockico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--vt);color:var(--violet-2)}
+.pc h3{font-size:1.35rem}.pc p{color:var(--ink-2);font-size:.9rem;margin-top:-6px}
+.pc .row{display:flex;gap:10px;justify-content:flex-end}
+.pc input{font-size:16px;letter-spacing:.08em}
+.pc.shake{animation:shake .45s}
+.pc .quota{display:flex;gap:8px;flex-wrap:wrap}
+.pc .quota span{font-size:.78rem;padding:5px 10px;border-radius:99px;background:var(--bg-2);border:1px solid var(--line);color:var(--ink-2)}
+.pc .quota b{color:var(--ink)}
+dialog.closing .pc{animation:pcOut .25s ease forwards}
+@keyframes pcIn{from{opacity:0;transform:translateY(16px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes pcOut{to{opacity:0;transform:translateY(10px) scale(.97)}}
+.adm .body{display:grid;gap:18px;align-content:start}
+.adm fieldset{border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:12px;margin:0}
+.adm legend{padding:0 6px;font-weight:700;font-size:.92rem}
+.adm label{display:grid;gap:6px;font-size:.84rem;color:var(--ink-2)}
+.adm .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.adm .hint{font-size:.8rem;color:var(--ink-3,var(--ink-2));line-height:1.45}
+.adm .ok{color:var(--ok)}
+.adm .today{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.adm .today div{background:var(--bg-2);border:1px solid var(--line);border-radius:14px;padding:12px}
+.adm .today span{display:block;font-size:.75rem;color:var(--ink-2)}.adm .today b{font-size:1.25rem}
+#adminBtn.on{border-color:var(--violet);color:var(--violet-2);background:var(--vt)}
+.quotaline{font-size:.8rem;color:var(--ink-2);display:flex;align-items:center;gap:6px}
+.quotaline.out{color:var(--err)}
+@media (max-width:520px){.adm .two,.adm .today{grid-template-columns:1fr}.pc{padding:22px}}
 </style>
 </head>
 <body class="pre">
@@ -451,6 +479,7 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
       <span class="sp"></span>
       <span class="pill hide-m live" id="sync"><i></i><span>Live</span></span>
       <button class="iconbtn" id="themeBtn" aria-label="Switch theme" title="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+      <button class="iconbtn" id="adminBtn" aria-label="Admin: limits and passcodes" title="Admin: limits and passcodes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></button>
       <button class="iconbtn" id="logoutBtn" aria-label="Log out" title="Log out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
     </div>
   </header>
@@ -471,14 +500,8 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
     <section class="card usage" id="usage" data-in style="--d:2" aria-labelledby="u-h">
       <div class="u-head">
         <div><h2 id="u-h">Claude usage</h2><p class="u-sub">Tokens used by sample builds, live while a build runs.</p></div>
-        <div class="u-actions"><span class="pill live u-live hide" id="uLive"><i></i><span>Counting live</span></span><button class="btn btn-g btn-s" id="uBudgetBtn" type="button">Set budget</button></div>
+        <div class="u-actions"><span class="pill live u-live hide" id="uLive"><i></i><span>Counting live</span></span><button class="btn btn-g btn-s" id="uBudgetBtn" type="button">Limits &amp; budget</button></div>
       </div>
-      <form class="u-form hide" id="uForm">
-        <label>Monthly budget (USD)<input type="text" inputmode="decimal" id="uBudget" placeholder="e.g. 100"></label>
-        <label>Monthly token budget<input type="text" inputmode="numeric" id="uTokBudget" placeholder="e.g. 50000000 (optional)"></label>
-        <label>Plan name<input type="text" id="uPlan" placeholder="e.g. Claude Max (optional)"></label>
-        <div class="u-fbtns"><button class="btn btn-v btn-s" type="submit">Save</button><button class="btn btn-g btn-s" type="button" id="uCancel">Close</button></div>
-      </form>
       <div class="u-grid">
         <div class="u-tiles">
           <div class="u-tile"><span>Tokens today</span><b id="uToday">0</b><small id="uTodaySub">&nbsp;</small></div>
@@ -506,6 +529,7 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
           <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--violet-2)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Build a sample from a prompt</h2>
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
           <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
+          <div class="quotaline" id="quota" hidden></div>
           <div class="crow">
             <div class="chips" id="ideas">
               <button type="button" class="chip">Café in Dehradun</button>
@@ -559,6 +583,20 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
     <a class="btn btn-v btn-s" id="prevDl" download="index.html">Download index.html</a>
   </header>
   <div class="frame" id="frame"><iframe id="prevFrame" title="Sample preview"></iframe></div>
+</div></dialog>
+<dialog id="passDlg"><form class="pc" id="passForm" autocomplete="off">
+  <div class="lockico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+  <h3 id="passTitle">Enter build passcode</h3>
+  <p id="passSub">Every sample build needs the passcode.</p>
+  <div class="quota" id="passQuota"></div>
+  <input type="password" id="passIn" placeholder="Passcode" autocomplete="off" required>
+  <div class="err" id="passErr"></div>
+  <div class="row"><button class="btn btn-g btn-s" type="button" id="passCancel">Cancel</button><button class="btn btn-v btn-s" type="submit" id="passGo">Start build</button></div>
+</form></dialog>
+<dialog id="adminDlg"><div class="sheet adm">
+  <header><div><h3>Admin</h3><p class="hint" id="admSub">Daily limits, passcodes and budget.</p></div>
+    <button class="iconbtn" id="admClose" aria-label="Close"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button></header>
+  <div class="body" id="admBody"></div>
 </div></dialog>
 <div class="toast" id="toast"></div>
 
@@ -628,11 +666,13 @@ function renderUsage(u){
   const done=+(u.all&&u.all.samples)||0;
   $("#uAvg").textContent=done?fmtTok((+u.all.tokens||0)/done):"–";
   $("#uAvgSub").textContent=done?`${usd((+u.all.cost||0)/done)} each · ${done} sample${done==1?"":"s"}`:"No finished samples yet";
+  renderQuota(u.limits);
   // credits left
   let b="";
   if(st.budget_usd)b+=meter("Monthly budget",+m.cost||0,+st.budget_usd,usd,"resets on the 1st");
   if(st.budget_tokens)b+=meter("Monthly tokens",+m.tokens||0,+st.budget_tokens,fmtTok);
   if(!b)b=`<p class="u-empty">Set a monthly budget to see how much is left. <button type="button" data-budget>Set budget</button></p>`;
+  b=dailyMeters(u.limits)+b;
   $("#uBudgetBox").innerHTML=b;
   const pl=u.plan,rows=[];
   const lim=(k,lbl)=>{const x=pl&&pl[k];if(!x||x.utilization==null)return;const used=+x.utilization;const r=x.resets_at?new Date(x.resets_at):null;
@@ -650,7 +690,7 @@ function renderUsage(u){
 function drawChart(days){
   const box=$("#uChart"),W=box.clientWidth||600,H=190,pl=44,pb=24,pt=8;
   const map=new Map(days.map(d=>[d.day,d]));const list=[];
-  for(let i=13;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);list.push(map.get(d)||{day:d,tokens:0,input:0,output:0,cache_read:0,cache_write:0,cost:0,builds:0})}
+  const tzo=((USAGE&&USAGE.limits&&USAGE.limits.tz_min)??330)*6e4;for(let i=13;i>=0;i--){const d=new Date(Date.now()+tzo-i*864e5).toISOString().slice(0,10);list.push(map.get(d)||{day:d,tokens:0,input:0,output:0,cache_read:0,cache_write:0,cost:0,builds:0})}
   const max=Math.max(1,...list.map(d=>+d.tokens||0));
   const nice=(v=>{const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p})(max);
   const iw=W-pl-8,ih=H-pb-pt,bw=iw/list.length,gap=Math.max(bw*.3,bw-28),step=W<520?4:W<900?2:1;
@@ -670,12 +710,8 @@ function drawChart(days){
 }
 async function loadUsage(){const r=await api("/api/usage").catch(()=>null);if(r&&r.ok)renderUsage(r)}
 let uRT;addEventListener("resize",()=>{clearTimeout(uRT);uRT=setTimeout(()=>USAGE&&drawChart(USAGE.days||[]),150)});
-function openBudget(){const f=$("#uForm"),st=(USAGE&&USAGE.settings)||{};$("#uBudget").value=st.budget_usd??"";$("#uTokBudget").value=st.budget_tokens??"";$("#uPlan").value=st.plan_name??"";f.classList.remove("hide");$("#uBudget").focus()}
-$("#uBudgetBtn").onclick=openBudget;
-$("#usage").addEventListener("click",e=>{if(e.target.closest("[data-budget]"))openBudget()});
-$("#uCancel").onclick=()=>$("#uForm").classList.add("hide");
-$("#uForm").onsubmit=async e=>{e.preventDefault();const r=await api("/api/usage/settings",{method:"POST",body:{budget_usd:$("#uBudget").value.trim(),budget_tokens:$("#uTokBudget").value.replace(/[,_\s]/g,""),plan_name:$("#uPlan").value.trim()}});
-  if(r.ok){toast("Budget saved");$("#uForm").classList.add("hide");loadUsage()}else toast(r.error||"Could not save")};
+$("#uBudgetBtn").onclick=()=>openAdmin();
+$("#usage").addEventListener("click",e=>{if(e.target.closest("[data-budget]"))openAdmin()});
 
 /* custom dropdowns (keep the real <select> for state) */
 const CHK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -845,14 +881,118 @@ $("#leadDlg").addEventListener("click",e=>{if(e.target.id==="leadDlg")closeDlg(e
 
 /* builds */
 async function makeSample(leadId,prompt,btn){
-  if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
-  try{
-    const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt}});
-    if(!r.ok){toast(r.error||"Could not start");if(r.id)loadJobs();return false}
-    toast("Build started. Claude is on it.");await loadJobs();loadLeads();return true;
-  }catch(e){if(e.message!=="login")toast(e.message);return false}
-  finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
+  const L=USAGE&&USAGE.limits;
+  if(L&&L.builds_day!=null&&L.used.builds>=L.builds_day){toast(`Daily limit reached: ${L.used.builds} of ${L.builds_day} builds used. Resets at midnight.`);return false}
+  if(L&&L.tokens_day&&L.used.tokens>=L.tokens_day){toast("Daily token limit reached. Resets at midnight.");return false}
+  const title=leadId?((LEADS.find(l=>l.id===leadId)||{}).name||"this business"):"this prompt";
+  return askPass(title,async pc=>{
+    if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
+    try{
+      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc}});
+      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
+      toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
+    }catch(e){if(e.message!=="login")toast(e.message);return{done:false}}
+    finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
+  });
 }
+/* passcode prompt: resolves true when the build started */
+function askPass(title,run){
+  const d=$("#passDlg"),f=$("#passForm"),inp=$("#passIn"),err=$("#passErr"),go=$("#passGo");
+  $("#passSub").innerHTML=`Building a sample for <b>${esc(title)}</b>. Every build needs the passcode.`;
+  const L=USAGE&&USAGE.limits,q=[];
+  if(L&&L.builds_day!=null)q.push(`<span><b>${Math.max(0,L.builds_day-L.used.builds)}</b> of ${L.builds_day} builds left today</span>`);
+  if(L&&L.tokens_day)q.push(`<span><b>${fmtTok(Math.max(0,L.tokens_day-L.used.tokens))}</b> tokens left today</span>`);
+  $("#passQuota").innerHTML=q.join("");$("#passQuota").hidden=!q.length;
+  inp.value="";err.textContent="";go.disabled=false;d.showModal();setTimeout(()=>inp.focus(),60);
+  return new Promise(res=>{
+    const end=v=>{f.onsubmit=null;$("#passCancel").onclick=null;d.oncancel=null;closeDlg(d);res(v)};
+    $("#passCancel").onclick=()=>end(false);
+    d.oncancel=e=>{e.preventDefault();end(false)};
+    f.onsubmit=async e=>{e.preventDefault();if(!inp.value)return;go.disabled=true;go.innerHTML='<span class="spin"></span>Checking…';
+      const r=await run(inp.value);go.disabled=false;go.textContent="Start build";
+      if(r.retry||r.fatal){err.textContent=r.retry||r.fatal;f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");inp.select();if(r.fatal)go.disabled=true;return}
+      end(!!r.done)};
+  });
+}
+function dailyMeters(L){
+  if(!L||(L.builds_day==null&&!L.tokens_day))return"";
+  const rs=L.resets_at?"resets at midnight":"";let h="";
+  if(L.builds_day!=null)h+=meter("Builds today",L.used.builds,Math.max(L.builds_day,0.0001),v=>Math.round(v)+"",rs);
+  if(L.tokens_day)h+=meter("Tokens today",L.used.tokens,L.tokens_day,fmtTok,"hard stop at the limit");
+  return h;
+}
+function renderQuota(L){
+  const el=$("#quota");if(!L||(L.builds_day==null&&!L.tokens_day)){el.hidden=true;return}
+  const parts=[];let out=false;
+  if(L.builds_day!=null){const left=Math.max(0,L.builds_day-L.used.builds);parts.push(`${left} of ${L.builds_day} builds left today`);if(!left)out=true}
+  if(L.tokens_day){const left=Math.max(0,L.tokens_day-L.used.tokens);parts.push(`${fmtTok(left)} tokens left`);if(!left)out=true}
+  el.innerHTML=`<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>Passcode needed · ${parts.join(" · ")}${out?" · limit reached, resets at midnight":""}`;
+  el.classList.toggle("out",out);el.hidden=false;
+}
+/* admin */
+let ADMIN=null;
+async function loadAdmin(){const r=await api("/api/admin").catch(()=>null);if(r&&r.ok){ADMIN=r;$("#adminBtn").classList.toggle("on",!!r.admin)}return r}
+async function openAdmin(){const d=$("#adminDlg");await loadAdmin();renderAdmin();if(!d.open)d.showModal()}
+const numIn=v=>String(v??"").replace(/[,_\s]/g,"");
+function renderAdmin(){
+  const a=ADMIN||{},box=$("#admBody");
+  if(!a.admin){
+    $("#admSub").textContent="Only the admin can change limits, passcodes and budget.";
+    box.innerHTML=`<form class="pc" id="admLogin" style="position:static;margin:0;width:100%;box-shadow:none;animation:none">
+      <div class="lockico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/></svg></div>
+      <h3>Admin passcode</h3><p>Unlocks limits and passcodes on this device for 12 hours.</p>
+      <input type="password" id="admPass" placeholder="Admin passcode" autocomplete="current-password" required>
+      <div class="err" id="admErr"></div>
+      <div class="row"><button class="btn btn-v btn-s" type="submit">Unlock</button></div></form>
+      ${a.limits?`<div class="today"><div><span>Builds today</span><b>${a.used.builds}${a.limits.builds_day!=null?" / "+a.limits.builds_day:""}</b></div><div><span>Tokens today</span><b>${fmtTok(a.used.tokens)}${a.limits.tokens_day?" / "+fmtTok(a.limits.tokens_day):""}</b></div></div>`:""}`;
+    setTimeout(()=>$("#admPass")&&$("#admPass").focus(),80);
+    $("#admLogin").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;
+      const r=await fetch("/api/admin/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({passcode:$("#admPass").value})}).then(r=>r.json()).catch(()=>({ok:false,error:"Network error"}));
+      if(!r.ok){$("#admErr").textContent=r.error||"Wrong passcode";f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");return}
+      toast("Admin unlocked");await loadAdmin();renderAdmin()};
+    return;
+  }
+  const L=a.limits||{},st=a.settings||{};
+  $("#admSub").textContent="You're the admin on this device for 12 hours.";
+  box.innerHTML=`<form id="admForm" style="display:grid;gap:18px">
+    <div class="today"><div><span>Builds today</span><b>${a.used.builds}${L.builds_day!=null?" / "+L.builds_day:""}</b></div><div><span>Tokens today</span><b>${fmtTok(a.used.tokens)}${L.tokens_day?" / "+fmtTok(L.tokens_day):""}</b></div></div>
+    <fieldset><legend>Daily limits</legend>
+      <div class="two"><label>Builds per day<input type="text" inputmode="numeric" id="aBuilds" value="${L.builds_day??""}" placeholder="e.g. 5"></label>
+      <label>Tokens per day<input type="text" inputmode="numeric" id="aTokens" value="${L.tokens_day??""}" placeholder="e.g. 20000000"></label></div>
+      <p class="hint">New builds are refused once a limit is used up, and a running build is stopped the moment the day's tokens reach the limit. Limits reset at midnight India time. Leave a box empty for no limit.</p>
+    </fieldset>
+    <fieldset><legend>Build passcode</legend>
+      <label>New build passcode<input type="password" id="aBuildPass" autocomplete="new-password" placeholder="${a.has_build_passcode?"Leave empty to keep the current one":"At least 4 characters"}"></label>
+      <p class="hint">${a.has_build_passcode?'<span class="ok">A build passcode is set.</span> ':"No build passcode yet: until you set one, only the admin passcode starts builds. "}Share it with whoever should be able to start builds. Your admin passcode always works too.</p>
+    </fieldset>
+    <fieldset><legend>Monthly budget</legend>
+      <div class="two"><label>Budget (USD)<input type="text" inputmode="decimal" id="aUsd" value="${st.budget_usd??""}" placeholder="e.g. 100"></label>
+      <label>Token budget<input type="text" inputmode="numeric" id="aMTok" value="${st.budget_tokens??""}" placeholder="optional"></label></div>
+      <label>Plan name<input type="text" id="aPlan" value="${esc(st.plan_name??"")}" placeholder="e.g. Claude Max (optional)"></label>
+    </fieldset>
+    <fieldset><legend>Admin passcode</legend>
+      ${a.admin_via_secret?'<p class="hint">Your admin passcode is the ADMIN_PASSCODE secret in Cloudflare. Change it there.</p>':`<div class="two"><label>New admin passcode<input type="password" id="aAdm1" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <label>Repeat it<input type="password" id="aAdm2" autocomplete="new-password"></label></div><p class="hint">Changing it signs every other device out of admin.</p>`}
+    </fieldset>
+    <div class="err" id="aErr"></div>
+    <div class="row" style="display:flex;gap:10px;justify-content:space-between"><button class="btn btn-g btn-s" type="button" id="aLock">Lock admin</button><button class="btn btn-v btn-s" type="submit">Save changes</button></div>
+  </form>`;
+  $("#aLock").onclick=async()=>{await fetch("/api/admin/logout");await loadAdmin();renderAdmin();toast("Admin locked")};
+  $("#admForm").onsubmit=async e=>{e.preventDefault();$("#aErr").textContent="";
+    const a1=$("#aAdm1"),a2=$("#aAdm2");
+    if(a1&&a1.value&&a1.value!==a2.value){$("#aErr").textContent="The two admin passcodes don't match";return}
+    const body={builds_day:numIn($("#aBuilds").value),tokens_day:numIn($("#aTokens").value),budget_usd:$("#aUsd").value.trim(),budget_tokens:numIn($("#aMTok").value),plan_name:$("#aPlan").value.trim()};
+    if($("#aBuildPass").value)body.build_passcode=$("#aBuildPass").value;
+    if(a1&&a1.value)body.admin_passcode=a1.value;
+    const r=await api("/api/admin/settings",{method:"POST",body});
+    if(!r.ok){$("#aErr").textContent=r.error||"Could not save";if(r.code==="admin"){await loadAdmin();renderAdmin()}return}
+    toast("Saved"+(r.changed&&r.changed.length?" · new "+r.changed.join(" and "):""));
+    await loadAdmin();renderAdmin();loadUsage()};
+}
+$("#adminBtn").onclick=openAdmin;
+$("#admClose").onclick=()=>closeDlg($("#adminDlg"));
+$("#adminDlg").addEventListener("cancel",e=>{e.preventDefault();closeDlg(e.currentTarget)});
+$("#adminDlg").addEventListener("click",e=>{if(e.target.id==="adminDlg")closeDlg(e.target)});
 $("#composer").onsubmit=async e=>{e.preventDefault();const p=$("#prompt").value.trim();if(!p){$("#prompt").focus();return}
   if(await makeSample(null,p,$("#buildBtn")))$("#prompt").value=""};
 let typing;$("#ideas").addEventListener("click",e=>{const c=e.target.closest(".chip");if(!c)return;
@@ -953,7 +1093,7 @@ async function start(){
   if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
   resetFilters();setTimeout(moveKnob,400);document.fonts&&document.fonts.ready.then(moveKnob);
   skeleton();finishIntro();
-  await loadJobs();await loadLeads();
+  await loadJobs();await loadLeads();loadAdmin();
   clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
 }
 start();

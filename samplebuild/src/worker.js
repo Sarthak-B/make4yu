@@ -73,6 +73,85 @@ async function isAuthed(req, env) {
 }
 const keyOk = (req, secret) => !!secret && safeEq(req.headers.get("x-api-key") || req.headers.get("x-ingest-key") || req.headers.get("x-build-key") || "", secret);
 
+// ---------- passcodes (stored as PBKDF2 hashes, never in plain text) ----------
+const b64u = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/[+/=]/g, c => ({ "+": "-", "/": "_", "=": "" }[c]));
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+async function pbkdf2(pass, salt, iter) {
+  const k = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
+  return b64u(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, k, 256));
+}
+async function hashPass(pass) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  return `pbkdf2$100000$${b64u(salt)}$${await pbkdf2(pass, salt, 100000)}`;
+}
+async function verifyPass(pass, stored) {
+  const [alg, iter, salt, hash] = String(stored || "").split("$");
+  if (alg !== "pbkdf2" || !pass) return false;
+  return safeEq(await pbkdf2(String(pass), unb64u(salt), +iter), hash);
+}
+async function getRaw(env, k) { const r = await env.DB.prepare("SELECT v FROM kv WHERE k=?").bind(k).first(); return r ? JSON.parse(r.v) : null; }
+async function setRaw(env, k, v) { await env.DB.prepare("INSERT INTO kv (k,v,at) VALUES (?,?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at").bind(k, JSON.stringify(v), now()).run(); }
+// Admin passcode: the ADMIN_PASSCODE secret (if set) wins and is the recovery route; otherwise the one set in the
+// admin panel; otherwise the starter hash in wrangler.jsonc (ADMIN_HASH).
+async function adminRef(env) {
+  if (env.ADMIN_PASSCODE) return { plain: env.ADMIN_PASSCODE, id: "secret|" + env.ADMIN_PASSCODE };
+  const h = (await getRaw(env, "admin_pass"))?.hash || env.ADMIN_HASH || "";
+  return h ? { hash: h, id: h } : null;
+}
+async function adminPassOk(env, pass) {
+  const a = await adminRef(env);
+  if (!a || !pass) return false;
+  return a.plain ? safeEq(pass, a.plain) : verifyPass(pass, a.hash);
+}
+async function adminSessKey(env) { const a = await adminRef(env); return a ? "sb-admin|" + a.id + "|" + sessionKey(env) : null; }
+async function isAdmin(req, env) {
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)sba=([^;]+)/);
+  if (!m) return false;
+  const [exp, sig] = decodeURIComponent(m[1]).split(".");
+  const key = await adminSessKey(env);
+  if (!key || !exp || +exp < Date.now()) return false;
+  return safeEq(sig, await hmac(key, "a" + exp));
+}
+// 5 wrong passcodes from one address = locked for 15 minutes
+async function lockedMins(env, req, kind) {
+  const r = await getRaw(env, `fail:${kind}:${req.headers.get("cf-connecting-ip") || "-"}`);
+  return r && r.until > Date.now() ? Math.ceil((r.until - Date.now()) / 6e4) : 0;
+}
+async function noteFail(env, req, kind) {
+  const k = `fail:${kind}:${req.headers.get("cf-connecting-ip") || "-"}`, r = await getRaw(env, k);
+  const fresh = !r || Date.now() - (r.first || 0) > 15 * 60e3;
+  const n = fresh ? 1 : (r.n || 0) + 1;
+  await setRaw(env, k, { n, first: fresh ? Date.now() : r.first, until: n >= 5 ? Date.now() + 15 * 60e3 : 0 });
+  return 5 - n;
+}
+const clearFail = (env, req, kind) => env.DB.prepare("DELETE FROM kv WHERE k=?").bind(`fail:${kind}:${req.headers.get("cf-connecting-ip") || "-"}`).run();
+
+// ---------- daily limits (the day runs midnight to midnight India time) ----------
+const tzMs = env => (env.TZ_OFFSET_MIN != null ? +env.TZ_OFFSET_MIN : 330) * 6e4;
+function dayStart(env) { const d = new Date(Date.now() + tzMs(env)); d.setUTCHours(0, 0, 0, 0); return new Date(d.getTime() - tzMs(env)).toISOString(); }
+const nextReset = env => new Date(Date.parse(dayStart(env)) + 864e5).toISOString();
+const TOK = "in_tok+out_tok+cache_w+cache_r";
+async function todayUse(env) {
+  const r = await env.DB.prepare(`SELECT COUNT(*) AS builds, COALESCE(SUM(${TOK}),0) AS tokens FROM jobs WHERE created_at >= ? AND NOT (status='failed' AND stage='Could not start')`).bind(dayStart(env)).first();
+  return { builds: +r.builds || 0, tokens: +r.tokens || 0 };
+}
+async function getLimits(env) { const s = (await getRaw(env, "settings")) || {}; return { builds_day: s.builds_day ?? null, tokens_day: s.tokens_day ?? null }; }
+// How many more tokens this job may use today before it has to stop (null = no limit)
+async function allowFor(env, j) {
+  const L = await getLimits(env);
+  if (!L.tokens_day) return null;
+  const t = await todayUse(env), mine = Date.parse(j.created_at) >= Date.parse(dayStart(env)) ? (+j.in_tok + +j.out_tok + +j.cache_w + +j.cache_r) || 0 : 0;
+  return Math.max(0, L.tokens_day - (t.tokens - mine));
+}
+async function stopForLimit(env, id) {
+  const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
+  if (!j || !isActive(j.status)) return;
+  const t = now(), msg = "Stopped: the daily token limit was reached. It resets at midnight, or the admin can raise it.";
+  await env.DB.prepare("UPDATE jobs SET status='cancelled', stage='Stopped at daily token limit', error=?, cancel_req=1, finished_at=?, updated_at=? WHERE id=?").bind(msg, t, t, id).run();
+  await cancelRun(env, j).catch(() => false);
+  await setLeadAfter(env, j.lead_id);
+}
+
 // ---------- leads ----------
 const STATES = /^(india|andhra pradesh|arunachal pradesh|assam|bihar|chhattisgarh|goa|gujarat|haryana|himachal pradesh|jharkhand|karnataka|kerala|madhya pradesh|maharashtra|manipur|meghalaya|mizoram|nagaland|odisha|punjab|rajasthan|sikkim|tamil nadu|telangana|tripura|uttar pradesh|uttarakhand|west bengal|delhi|new delhi|chandigarh|jammu and kashmir|ladakh|puducherry|usa|united states|uk|united kingdom|uae|canada|australia)$/i;
 function cityFrom(addr) {
@@ -275,6 +354,23 @@ async function syncJob(env, j, force = false) {
 }
 async function createJob(req, env) {
   let body = {}; try { body = await req.json(); } catch {}
+  // 1. build passcode (the admin passcode works too)
+  const lock = await lockedMins(env, req, "build");
+  if (lock) return json({ ok: false, code: "locked", error: `Too many wrong passcodes. Try again in ${lock} min.` }, 429);
+  const pc = String(body.passcode || "");
+  const bp = (await getRaw(env, "build_pass"))?.hash;
+  if (!((bp && await verifyPass(pc, bp)) || await adminPassOk(env, pc))) {
+    if (!pc) return json({ ok: false, code: "passcode", error: "Enter the build passcode" }, 403);
+    const left = await noteFail(env, req, "build");
+    return json({ ok: false, code: "passcode", error: left > 0 ? `Wrong passcode. ${left} tr${left === 1 ? "y" : "ies"} left.` : "Wrong passcode. Locked for 15 minutes." }, 403);
+  }
+  await clearFail(env, req, "build");
+  // 2. daily limits set by the admin
+  const L = await getLimits(env), T = await todayUse(env);
+  if (L.builds_day != null && T.builds >= L.builds_day)
+    return json({ ok: false, code: "limit", error: `Daily limit reached: ${T.builds} of ${L.builds_day} builds used today. It resets at midnight.` }, 429);
+  if (L.tokens_day && T.tokens >= L.tokens_day)
+    return json({ ok: false, code: "limit", error: `Daily token limit reached (${Math.round(T.tokens / 1e3)}K of ${Math.round(L.tokens_day / 1e3)}K). It resets at midnight.` }, 429);
   const prompt = String(body.prompt || "").trim().slice(0, 4000);
   let lead = null;
   if (body.lead_id) {
@@ -340,7 +436,7 @@ async function jobSpec(id, req, env) {
   const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
   if (!j) return bad("not found", 404);
   const lead = j.lead_id ? parseLead(await env.DB.prepare("SELECT * FROM leads WHERE id=?").bind(j.lead_id).first()) : null;
-  return json({ ok: true, job: j, lead, brief: briefFor(lead) });
+  return json({ ok: true, job: j, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j) });
 }
 async function jobStatus(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -348,6 +444,18 @@ async function jobStatus(id, req, env) {
   const cur = await env.DB.prepare("SELECT status, cancel_req FROM jobs WHERE id=?").bind(id).first();
   if (!cur) return bad("not found", 404);
   await saveUsage(env, id, b);
+  // daily token limit: stop the build the moment today's total reaches it
+  if (!cur.cancel_req && !["cancelled", "cancelling", "done", "failed"].includes(cur.status)) {
+    const jj = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
+    const allow = await allowFor(env, jj);
+    const mine = (+jj.in_tok + +jj.out_tok + +jj.cache_w + +jj.cache_r) || 0;
+    if (allow != null && mine >= allow && b.status !== "done") {
+      if (b.log) await env.DB.prepare("UPDATE jobs SET log=? WHERE id=?").bind(String(b.log).slice(-6000), id).run();
+      await stopForLimit(env, id);
+      return json({ ok: true, cancel: true, limit: true, allow_tokens: 0 });
+    }
+    cur.allow = allow == null ? null : allow;
+  }
   if (cur.cancel_req || cur.status === "cancelled" || cur.status === "cancelling") {
     if (b.log) await env.DB.prepare("UPDATE jobs SET log=? WHERE id=?").bind(String(b.log).slice(-6000), id).run();
     return json({ ok: true, cancel: true });
@@ -358,7 +466,7 @@ async function jobStatus(id, req, env) {
       updated_at=?, started_at=COALESCE(started_at, CASE WHEN ?='running' THEN ? END), finished_at=CASE WHEN ? IN ('done','failed') THEN ? ELSE finished_at END WHERE id=?`)
     .bind(st, b.stage ? String(b.stage).slice(0, 300) : null, b.log ? String(b.log).slice(-6000) : null, b.run_url || null, b.error ? String(b.error).slice(0, 1000) : null,
       t, st, t, st, t, id).run();
-  return json({ ok: true });
+  return json({ ok: true, allow_tokens: cur.allow ?? null });
 }
 // Token usage reported by the runner (cumulative for the build) + the Claude plan's limits when available
 async function saveUsage(env, id, b) {
@@ -375,24 +483,63 @@ async function saveUsage(env, id, b) {
 async function getKV(env, k) { const r = await env.DB.prepare("SELECT v, at FROM kv WHERE k=?").bind(k).first(); return r ? { ...JSON.parse(r.v), _at: r.at } : null; }
 async function usage(env) {
   const tot = "COALESCE(SUM(in_tok+out_tok+cache_w+cache_r),0) AS tokens, COALESCE(SUM(in_tok),0) AS input, COALESCE(SUM(out_tok),0) AS output, COALESCE(SUM(cache_w),0) AS cache_write, COALESCE(SUM(cache_r),0) AS cache_read, COALESCE(SUM(cost_usd),0) AS cost, COUNT(*) AS builds, COALESCE(SUM(status='done'),0) AS samples";
-  const d = new Date(), today = d.toISOString().slice(0, 10), month = today.slice(0, 7) + "-01";
+  const today = dayStart(env), month = new Date(Date.now() + tzMs(env)).toISOString().slice(0, 7) + "-01";
   const week = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
   const q = (where, ...a) => env.DB.prepare(`SELECT ${tot} FROM jobs WHERE ${where}`).bind(...a).first();
   const [t, w, m, all] = await Promise.all([q("created_at >= ?", today), q("created_at >= ?", week), q("created_at >= ?", month), q("1=1")]);
   const since = new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10);
-  const { results: days } = await env.DB.prepare(`SELECT substr(created_at,1,10) AS day, ${tot} FROM jobs WHERE created_at >= ? GROUP BY day ORDER BY day`).bind(since).all();
+  const shift = `${Math.round(tzMs(env) / 6e4)} minutes`;
+  const { results: days } = await env.DB.prepare(`SELECT substr(datetime(created_at, ?),1,10) AS day, ${tot} FROM jobs WHERE created_at >= ? GROUP BY day ORDER BY day`).bind(shift, since).all();
   const { results: live } = await env.DB.prepare("SELECT id,title,status,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,started_at FROM jobs WHERE status IN ('queued','running','cancelling') ORDER BY created_at DESC").all();
   const { results: models } = await env.DB.prepare(`SELECT COALESCE(model,'unknown') AS model, ${tot} FROM jobs WHERE created_at >= ? GROUP BY model ORDER BY tokens DESC`).bind(month).all();
   const settings = (await getKV(env, "settings")) || {};
   const plan = await getKV(env, "plan");
-  return json({ ok: true, today: t, week: w, month: m, all, days, live, models, settings, plan, month_start: month });
+  const limits = { ...(await getLimits(env)), used: await todayUse(env), resets_at: nextReset(env), tz_min: Math.round(tzMs(env) / 6e4) };
+  const pub = { budget_usd: settings.budget_usd ?? null, budget_tokens: settings.budget_tokens ?? null, plan_name: settings.plan_name ?? null };
+  return json({ ok: true, today: t, week: w, month: m, all, days, live, models, settings: pub, limits, plan, month_start: month });
 }
 async function saveSettings(req, env) {
   const b = await req.json().catch(() => ({}));
-  const num = x => (x === "" || x == null || isNaN(+x) || +x < 0) ? null : +x;
-  const v = { budget_usd: num(b.budget_usd), budget_tokens: num(b.budget_tokens), plan_name: b.plan_name ? String(b.plan_name).slice(0, 40) : null };
-  await env.DB.prepare("INSERT INTO kv (k,v,at) VALUES ('settings',?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at").bind(JSON.stringify(v), now()).run();
-  return json({ ok: true, settings: v });
+  const num = x => (x === "" || x == null || isNaN(+x) || +x < 0) ? null : Math.floor(+x * 100) / 100;
+  const cur = (await getRaw(env, "settings")) || {};
+  const v = { ...cur };
+  for (const k of ["budget_usd", "budget_tokens", "builds_day", "tokens_day"]) if (k in b) v[k] = num(b[k]);
+  if (v.builds_day != null) v.builds_day = Math.floor(v.builds_day);
+  if (v.tokens_day != null) v.tokens_day = Math.floor(v.tokens_day);
+  if ("plan_name" in b) v.plan_name = b.plan_name ? String(b.plan_name).slice(0, 40) : null;
+  await setRaw(env, "settings", v);
+  const out = { ok: true, settings: v, changed: [] };
+  if (b.build_passcode) {
+    const p = String(b.build_passcode);
+    if (p.length < 4) return bad("The build passcode needs at least 4 characters");
+    await setRaw(env, "build_pass", { hash: await hashPass(p), at: now() }); out.changed.push("build passcode");
+  }
+  if (b.admin_passcode) {
+    if (env.ADMIN_PASSCODE) return bad("The admin passcode is set as a Cloudflare secret (ADMIN_PASSCODE); change it there");
+    const p = String(b.admin_passcode);
+    if (p.length < 8) return bad("The admin passcode needs at least 8 characters");
+    await setRaw(env, "admin_pass", { hash: await hashPass(p), at: now() }); out.changed.push("admin passcode");
+  }
+  return json(out);
+}
+async function adminInfo(req, env) {
+  const admin = await isAdmin(req, env), s = (await getRaw(env, "settings")) || {};
+  return json({ ok: true, admin, has_build_passcode: !!(await getRaw(env, "build_pass")), admin_via_secret: !!env.ADMIN_PASSCODE,
+    limits: { builds_day: s.builds_day ?? null, tokens_day: s.tokens_day ?? null }, used: await todayUse(env), resets_at: nextReset(env),
+    settings: admin ? { budget_usd: s.budget_usd ?? null, budget_tokens: s.budget_tokens ?? null, plan_name: s.plan_name ?? null } : undefined });
+}
+async function adminLogin(req, env) {
+  const lock = await lockedMins(env, req, "admin");
+  if (lock) return bad(`Too many wrong passcodes. Try again in ${lock} min.`, 429);
+  const b = await req.json().catch(() => ({}));
+  if (!(await adminRef(env))) return bad("No admin passcode is configured", 500);
+  if (!(await adminPassOk(env, String(b.passcode || "")))) {
+    const left = await noteFail(env, req, "admin");
+    return bad(left > 0 ? `Wrong admin passcode. ${left} tr${left === 1 ? "y" : "ies"} left.` : "Wrong admin passcode. Locked for 15 minutes.", 401);
+  }
+  await clearFail(env, req, "admin");
+  const exp = Date.now() + 12 * 3600e3, tok = exp + "." + await hmac(await adminSessKey(env), "a" + exp);
+  return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": `sba=${encodeURIComponent(tok)}; Path=/api/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict` } });
 }
 async function jobResult(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -450,13 +597,24 @@ export default {
         if (!safeEq(b.password, env.DASH_PASSWORD)) return bad("Wrong password", 401);
         return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": `sb=${encodeURIComponent(await makeSession(env))}; Path=/; Max-Age=2592000; HttpOnly; Secure; SameSite=Lax` } });
       }
-      if (p === "/api/logout") return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": "sb=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax" } });
+      if (p === "/api/logout") {
+        const h = new Headers(JSON_H);
+        h.append("set-cookie", "sb=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
+        h.append("set-cookie", "sba=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Strict");
+        return new Response(JSON.stringify({ ok: true }), { headers: h });
+      }
 
       // everything below needs the dashboard login (or the ingest key, for scripts)
       if (!(await isAuthed(req, env)) && !keyOk(req, env.INGEST_KEY)) return bad("login", 401);
       if (p === "/api/import" && m === "POST") return ingest(req, env, true);
       if (p === "/api/usage" && m === "GET") return usage(env);
-      if (p === "/api/usage/settings" && m === "POST") return saveSettings(req, env);
+      if (p === "/api/admin" && m === "GET") return adminInfo(req, env);
+      if (p === "/api/admin/login" && m === "POST") return adminLogin(req, env);
+      if (p === "/api/admin/logout") return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": "sba=; Path=/api/; Max-Age=0; HttpOnly; Secure; SameSite=Strict" } });
+      if ((p === "/api/admin/settings" || p === "/api/usage/settings") && m === "POST") {
+        if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403);
+        return saveSettings(req, env);
+      }
       if (p === "/api/me") return json({ ok: true, repo: env.GITHUB_REPO, ready: { github: !!env.GITHUB_TOKEN, build: !!env.BUILD_KEY, ingest: !!env.INGEST_KEY } });
       if (p === "/api/leads" && m === "GET") return listLeads(url, env);
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);

@@ -60,3 +60,11 @@ npx wrangler dev
 ```
 `DRY_RUN=1` skips the GitHub call; run `runner/run-build.mjs` yourself with `JOB_ID`, `BUILD_KEY=b`,
 `SAMPLEBUILD_URL=http://localhost:8787` to finish a job.
+
+
+## Passcodes and daily limits
+- **Build passcode**: every sample build (Make sample, prompt builds, remakes) asks for it. The admin sets it in the dashboard's Admin panel (shield icon). The admin passcode also works.
+- **Admin passcode**: unlocks the Admin panel for 12 hours on that device. There you set builds per day, tokens per day, the build passcode, the monthly budget and a new admin passcode. Only the admin can change these.
+- **Daily limits** reset at midnight India time (`TZ_OFFSET_MIN`). New builds are refused once a limit is used up, and a running build is stopped as soon as the day's tokens reach the limit.
+- Passcodes are stored only as PBKDF2 hashes. 5 wrong tries from one address locks that address for 15 minutes.
+- Forgot the admin passcode? Add an `ADMIN_PASSCODE` secret to the Worker in Cloudflare: it overrides the one set in the panel.
