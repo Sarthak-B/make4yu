@@ -508,6 +508,16 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 .skillcard .parts span{font-size:.72rem;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--ink-2)}
 @media (max-width:520px){.crow2 .acts{grid-column:1/-1}}
 .steps>.ostabs{display:flex}
+.run2{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--bg-2);display:grid;gap:6px}
+.run2+.run2{margin-top:10px}
+.run2 .rh{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.run2 .meta{font-size:.74rem;color:var(--ink-2)}.run2 .meta a{color:var(--violet-2)}
+.rstage{font:12.5px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--ink);word-break:break-all}
+.rlog{margin:0;max-height:200px;overflow:auto;background:#06090A;color:#C9E8D6;border:1px solid var(--line-2);border-radius:10px;padding:10px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word}
+.drop2{display:grid;gap:4px;place-items:center;text-align:center;padding:18px;border:1.5px dashed var(--line-2);border-radius:14px;cursor:pointer;transition:all .25s;font-size:.84rem}
+.drop2 span{color:var(--ink-2);font-size:.78rem}
+.drop2:hover,.drop2.over{border-color:var(--violet);background:var(--vt)}
+.drop2.busy{opacity:.7;pointer-events:none}
 /* passcode + admin */
 .pc{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 32px));height:max-content;background:var(--surface);border:1px solid var(--line-2);border-radius:22px;padding:26px;display:grid;gap:14px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:pcIn .4s var(--spring,cubic-bezier(.3,1.4,.5,1))}
 .pc .lockico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--vt);color:var(--violet-2)}
@@ -616,7 +626,7 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
           <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
           <div class="bbar" id="bbar" hidden>
-            <div class="bb-l" id="cpickWrap" hidden><span class="bb-k">Build with</span><div class="cseg" id="cpick" role="radiogroup" aria-label="Which Claude builds it"></div><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div></div>
+            <div class="bb-l" id="cpickWrap" hidden><span class="bb-k">Build with</span><div class="cseg" id="cpick" role="radiogroup" aria-label="Which Claude builds it"></div><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div><div class="mmw" data-mm="skill"></div></div>
             <div class="qx" id="quota"></div>
             <div class="cinfo" id="cinfo" hidden></div>
           </div>
@@ -679,7 +689,7 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
   <h3 id="passTitle">Enter build passcode</h3>
   <p id="passSub">Every sample build needs the passcode.</p>
   <div id="passPick" hidden><span class="bb-k">Build with</span><div class="cseg" id="passSeg" role="radiogroup" aria-label="Which Claude builds it"></div>
-    <div class="bb-l2"><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div></div><div class="cinfo" id="passInfo"></div></div>
+    <div class="bb-l2"><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div><div class="mmw" data-mm="skill"></div></div><div class="cinfo" id="passInfo"></div></div>
   <div class="quota" id="passQuota"></div>
   <input type="password" id="passIn" placeholder="Passcode" autocomplete="off" required>
   <div class="err" id="passErr"></div>
@@ -988,7 +998,8 @@ async function makeSample(leadId,prompt,btn){
   return askPass(title,async pc=>{
     if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
     try{
-      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined}});
+      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined,skill_id:ADMIN&&ADMIN.admin?SKILL_PICK:undefined}});
+      if(!r.ok&&r.code==="skill"){await loadSkills();return{retry:r.error}}
       if(!r.ok&&r.code==="claude"){await loadClaudes();return{retry:r.error}}
       if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
       toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
@@ -1046,8 +1057,10 @@ const avOf=(c,id)=>(c&&c.models&&c.models[id])||null;
 const chev='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
 function paintMenus(){
   const c=curC();
-  $$(".mmw").forEach(w=>{if(!c){w.innerHTML="";return}
-    const kind=w.dataset.mm;
+  $$(".mmw").forEach(w=>{const kind=w.dataset.mm;
+    if(kind==="skill"){const on=ADMIN&&ADMIN.admin&&SKILLS.length>1;w.hidden=!on;
+      w.innerHTML=on?`<button type="button" class="mm-btn" aria-haspopup="listbox" aria-expanded="false" data-mmopen="skill" title="Admin only: skill for this build">Skill <b>${esc((SKILLS.find(k=>k.id===SKILL_PICK)||SKILLS[0]).name)}</b>${chev}</button>`:"";return}
+    if(!c){w.innerHTML="";return}
     if(kind==="model"){const bad=c.model&&avOf(c,c.model)&&avOf(c,c.model).s==="no";
       w.innerHTML=`<button type="button" class="mm-btn" aria-haspopup="listbox" aria-expanded="false" data-mmopen="model">Model <b>${esc(mName(c.model))}</b>${bad?'<span class="warn">!</span>':""}${chev}</button>`}
     else w.innerHTML=`<button type="button" class="mm-btn" aria-haspopup="listbox" aria-expanded="false" data-mmopen="effort">Effort <b>${esc((EFF.find(e=>e[0]===(c.effort||""))||EFF[0])[1])}</b>${chev}</button>`;
@@ -1071,7 +1084,7 @@ function paintInfo(){
 let MM=null;
 function closeMM(){if(MM){MM.list.remove();MM.btn.setAttribute("aria-expanded","false");MM=null}}
 function openMM(btn){
-  const kind=btn.dataset.mmopen,c=curC();if(!c)return;
+  const kind=btn.dataset.mmopen,c=curC();if(!c&&kind!=="skill")return;
   if(MM&&MM.btn===btn){closeMM();return}closeMM();
   const list=document.createElement("div");list.className="mm-list";list.setAttribute("role","listbox");
   if(kind==="model"){
@@ -1079,6 +1092,9 @@ function openMM(btn){
       return `<button type="button" class="mm-opt" role="option" data-v="${esc(id)}" aria-selected="${(c.model||"")===id}" aria-disabled="${!!(a&&a.s==="no")}" title="${esc(a&&a.msg||"")}"><b>${esc(name)}</b><small>${esc(note)}</small>${st}</button>`};
     list.innerHTML=opt("","Plan default","whatever Claude Code picks for this plan")+MODELS.map(m=>opt(m.id,m.name,m.note)).join("")+
       `<button type="button" class="mm-opt" data-recheck style="color:var(--ink-2)"><small style="font-size:.76rem">↻ Check which models ${esc(c.name)}'s plan has</small></button>`;
+  }else if(kind==="skill"){
+    list.innerHTML=SKILLS.map(k=>`<button type="button" class="mm-opt" role="option" data-sk="${esc(k.id)}" aria-selected="${k.id===SKILL_PICK}"><b>${esc(k.name)}</b><small>${esc(k.description||(k.builtin?"built in":"imported"))}</small>${k.id===SKILL_DEF?'<span class="st2 ok">Default</span>':""}</button>`).join("")+
+      `<p style="padding:6px 10px 4px;margin:0;font-size:.72rem;color:var(--ink-2);line-height:1.45">Only for builds you start while you're admin. Everyone else gets the default.</p>`;
   }else list.innerHTML=EFF.map(([v,n,d])=>`<button type="button" class="mm-opt" role="option" data-v="${v}" aria-selected="${(c.effort||"")===v}"><b>${n}</b><small>${d}</small></button>`).join("");
   (btn.closest("dialog")||document.body).appendChild(list);
   const r=btn.getBoundingClientRect(),h=list.offsetHeight,w=list.offsetWidth;
@@ -1088,6 +1104,7 @@ function openMM(btn){
   list.addEventListener("click",async e=>{
     if(e.target.closest("[data-recheck]")){const b=e.target.closest("[data-recheck]");b.innerHTML='<small style="font-size:.76rem"><span class="spin"></span> Checking…</small>';
       await api(`/api/claudes/${c.id}/check`,{method:"POST"});await loadClaudes();closeMM();openMM($(`[data-mmopen="model"]`));return}
+    const sk=e.target.closest(".mm-opt[data-sk]");if(sk){SKILL_PICK=sk.dataset.sk;closeMM();paintMenus();toast("This build will use "+(SKILLS.find(k=>k.id===SKILL_PICK)||{}).name);return}
     const o=e.target.closest(".mm-opt[data-v]");if(!o)return;
     if(o.getAttribute("aria-disabled")==="true"){toast(`${o.querySelector("b").textContent} is not available on ${c.name}'s plan`);return}
     const body={model:kind==="model"?o.dataset.v||null:c.model||null,effort:kind==="effort"?o.dataset.v||null:c.effort||null};
@@ -1198,7 +1215,7 @@ function connectForm(slot,{id,name}){
 }
 function wireClaudes(a){
   const add=$("#cAddBtn");if(add)add.onclick=async()=>{const n=(a.claudes||[]).length;let nx=1;const used=new Set((a.claudes||[]).map(c=>c.name.toLowerCase()));while(used.has("claude "+nx))nx++;connectForm($("#cAdd"),{name:"Claude "+nx})};
-  $$("#admBody .crow2").forEach(row=>{const id=row.dataset.cid,c=(a.claudes||[]).find(x=>x.id===id);
+  $$("#admBody .crow2[data-cid]").forEach(row=>{const id=row.dataset.cid,c=(a.claudes||[]).find(x=>x.id===id);
     row.querySelector("[data-crename]").onclick=async()=>{const name=row.querySelector("[data-cname]").value.trim();if(!name)return;const r=await api("/api/claudes/"+id,{method:"POST",body:{name}});if(r.ok){toast("Renamed");await loadAdmin();renderAdmin();loadClaudes();loadJobs()}else toast(r.error)};
     row.querySelector("[data-ccheck]").onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.innerHTML='<span class="spin"></span>Checking';await api("/api/claudes/"+id+"/check",{method:"POST"});await loadAdmin();renderAdmin();loadClaudes();toast("Checked "+c.name+"'s models")};
     row.querySelector("[data-creplace]").onclick=()=>connectForm(row.querySelector("[data-cslot]"),{id,name:c.name});
@@ -1207,21 +1224,79 @@ function wireClaudes(a){
     const mv=row.querySelector("[data-cmove]");if(mv)mv.onclick=async()=>{await api("/api/claudes/"+id,{method:"POST",body:{move:-1}});await loadAdmin();renderAdmin();loadClaudes()};
   });
 }
-let SKILL=null;
+let SKILLS=[],SKILL_DEF="builtin",SKILL_PICK=null,SKILL=null;
+async function loadSkills(){const r=await api("/api/skills").catch(()=>null);if(r&&r.ok){SKILLS=r.skills;SKILL_DEF=r.default;if(!SKILL_PICK||!SKILLS.some(k=>k.id===SKILL_PICK))SKILL_PICK=SKILL_DEF;paintMenus()}}
 function skillHtml(){
   const k=SKILL;
-  return `<fieldset><legend>Website skill</legend><div class="skillcard"><span class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
-    <div><b>stunning-site-builder</b> is built into every build
-      <p class="hint" style="margin-top:4px">It lives in the dashboard's repo and is loaded fresh for each build, so any Claude you connect uses it right away. Nothing to install on the Claude accounts.${k&&k.updated_at?` Last updated ${ago(k.updated_at)}${k.message?` · “${esc(k.message.slice(0,70))}”`:""}.`:""}</p>
-      ${k&&k.parts?`<div class="parts">${k.parts.map(p=>`<span>${esc(p)}</span>`).join("")}${k.files?`<span>${k.files} files</span>`:""}</div>`:""}
-      ${k?`<a class="btn btn-g btn-s" style="margin-top:10px" href="${esc(k.url)}" target="_blank" rel="noopener">View the skill on GitHub ↗</a>`:""}</div></div></fieldset>`;
+  return `<fieldset><legend>Skills</legend>
+    <p class="hint">The default skill is used for every build. While you're admin you can also pick a different skill for a single build from the <b>Skill</b> menu next to Model and Effort. Skills live here, so no Claude needs anything installed.</p>
+    <div class="clist">${SKILLS.map(x=>`<div class="crow2" data-sid="${esc(x.id)}">
+      <span class="cav" style="font-size:.9rem">${x.builtin?"★":"S"}</span>
+      <div><b>${esc(x.name)}</b>${x.id===SKILL_DEF?' <span class="mchip ok" style="margin-left:6px">Default</span>':""}
+        <div class="meta">${x.builtin?`Built in · from the repo${k&&k.updated_at?" · updated "+ago(k.updated_at):""}${k&&k.files?" · "+k.files+" files":""}`:`Imported ${ago(x.created_at)} · ${x.files} file${x.files==1?"":"s"} · ${(x.size/1024).toFixed(0)} KB`}${x.description?` · ${esc(x.description.slice(0,120))}`:""}</div></div>
+      <div class="acts">
+        ${x.id!==SKILL_DEF?`<button type="button" class="btn btn-v" data-sdef>Make default</button>`:""}
+        ${x.builtin?(k?`<a class="btn btn-g" href="${esc(k.url)}" target="_blank" rel="noopener">View on GitHub ↗</a>`:""):`<button type="button" class="btn btn-g" data-sview>View SKILL.md</button><button type="button" class="btn btn-x" data-sdel>Remove</button>`}
+      </div><div class="cmini" data-sslot hidden></div></div>`).join("")}</div>
+    <label class="drop2" id="skDrop"><input type="file" id="skFile" accept=".md,.zip,.skill" hidden>
+      <b>+ Import a skill</b><span>Drop a <b>SKILL.md</b>, or a <b>.zip</b> / <b>.skill</b> of the whole skill folder, or click to choose</span></label>
+    <div class="err" id="skErr"></div>
+  </fieldset>`;
+}
+function runsHtml(){return `<fieldset><legend>Live runs <span class="hint" style="font-weight:400">· what Claude is doing, step by step</span></legend><div id="runsBox"><p class="hint">Loading…</p></div></fieldset>`}
+let RUNS_T=null;
+async function loadRuns(){
+  const box=$("#runsBox");if(!box||!$("#adminDlg").open){clearInterval(RUNS_T);return}
+  const r=await api("/api/admin/runs").catch(()=>null);if(!r||!r.ok)return;
+  box.innerHTML=r.runs.length?r.runs.map(x=>`<div class="run2"><div class="rh"><b>${esc(x.title)}</b><span class="st st-${esc(x.status)}">${esc(x.status)}</span></div>
+    <div class="meta">${esc([x.claude_name,x.req_model?mName(x.req_model):"",x.req_effort?x.req_effort+" effort":"",x.skill_name].filter(Boolean).join(" · "))}${x.run_url?` · <a href="${esc(x.run_url)}" target="_blank" rel="noopener">GitHub run ↗</a>`:""}</div>
+    <div class="rstage">${esc(x.stage||"")}</div>${x.log?`<pre class="rlog">${esc(x.log)}</pre>`:""}</div>`).join("")
+    :`<p class="hint">Nothing running. Builds from the last 30 minutes show here with every step.</p>`;
+  box.querySelectorAll(".rlog").forEach(p=>p.scrollTop=p.scrollHeight);
+}
+const b64=buf=>{let s="";const a=new Uint8Array(buf);for(let i=0;i<a.length;i+=0x8000)s+=String.fromCharCode(...a.subarray(i,i+0x8000));return btoa(s)};
+async function importSkill(file){
+  const err=$("#skErr");err.textContent="";const drop=$("#skDrop");
+  if(file.size>20e6){err.textContent="That file is over 20 MB";return}
+  drop.classList.add("busy");drop.querySelector("span").textContent="Reading "+file.name+"…";
+  try{
+    let files={};
+    if(/\.md$/i.test(file.name))files["SKILL.md"]=b64(await file.arrayBuffer());
+    else{
+      const {unzipSync}=await import("https://cdn.jsdelivr.net/npm/fflate@0.8.2/esm/browser.js");
+      const all=unzipSync(new Uint8Array(await file.arrayBuffer()));
+      let paths=Object.keys(all).filter(p=>!p.endsWith("/")&&!/(^|\/)(__MACOSX|\.DS_Store)/.test(p));
+      const md=paths.filter(p=>/(^|\/)SKILL\.md$/i.test(p)).sort((a,b)=>a.split("/").length-b.split("/").length)[0];
+      if(!md)throw new Error("No SKILL.md inside that file");
+      const root=md.slice(0,md.length-"SKILL.md".length);
+      for(const p of paths)if(p.startsWith(root))files[p.slice(root.length).replace(/^skill\.md$/i,"SKILL.md")]=b64(all[p]);
+    }
+    const r=await api("/api/skills",{method:"POST",body:{files}});
+    if(!r.ok)throw new Error(r.error||"Import failed");
+    toast(`Imported ${r.name}`);await loadSkills();renderAdmin();
+  }catch(e){err.textContent=e.message;drop.classList.remove("busy");drop.querySelector("span").innerHTML="Drop a <b>SKILL.md</b>, or a <b>.zip</b> / <b>.skill</b> of the whole skill folder, or click to choose"}
+}
+function wireSkills(){
+  const drop=$("#skDrop"),inp=$("#skFile");if(!drop)return;
+  inp.onchange=()=>inp.files[0]&&importSkill(inp.files[0]);
+  ["dragenter","dragover"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add("over")}));
+  ["dragleave","drop"].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove("over")}));
+  drop.addEventListener("drop",e=>{const f=e.dataTransfer.files[0];if(f)importSkill(f)});
+  $$("#admBody [data-sid]").forEach(row=>{const id=row.dataset.sid,x=SKILLS.find(k=>k.id===id);
+    const d=row.querySelector("[data-sdef]");if(d)d.onclick=async()=>{const r=await api("/api/skills/default",{method:"POST",body:{id}});if(r.ok){toast(x.name+" is now the default skill");SKILL_PICK=id;await loadSkills();renderAdmin()}else toast(r.error)};
+    const del=row.querySelector("[data-sdel]");if(del)del.onclick=async()=>{if(!confirm(`Remove the ${x.name} skill?`))return;const r=await api("/api/skills/"+id,{method:"DELETE"});if(r.ok){toast("Removed");await loadSkills();renderAdmin()}else toast(r.error)};
+    const v=row.querySelector("[data-sview]");if(v)v.onclick=async()=>{const slot=row.querySelector("[data-sslot]");if(!slot.hidden){slot.hidden=true;return}
+      const r=await api("/api/skills/"+id+"/md");slot.hidden=false;slot.innerHTML=`<pre class="rlog" style="max-height:320px">${esc(r.md||"")}</pre><p class="hint">${(r.files||[]).length} files: ${esc((r.files||[]).slice(0,12).join(", "))}${(r.files||[]).length>12?"…":""}</p>`};
+  });
 }
 
 /* admin */
 let ADMIN=null;
 async function loadAdmin(){const r=await api("/api/admin").catch(()=>null);if(r&&r.ok){ADMIN=r;$("#adminBtn").classList.toggle("on",!!r.admin);
   if(r.admin){const c=await api("/api/claudes").catch(()=>null);if(c&&c.ok){ADMIN.claudes=c.claudes;setClaudes(c.claudes)}
-    if(!SKILL)api("/api/skill").then(k=>{if(k&&k.ok){SKILL=k;const f=$("#skillBox");if(f)f.innerHTML=skillHtml()}}).catch(()=>{})}}return r}
+    await loadSkills();
+    if(!SKILL)api("/api/skill").then(k=>{if(k&&k.ok){SKILL=k;const f=$("#skillBox");if(f){f.innerHTML=skillHtml();wireSkills()}}}).catch(()=>{})}
+  else{SKILLS=[];paintMenus()}}return r}
 async function openAdmin(){const d=$("#adminDlg");await loadAdmin();renderAdmin();if(!d.open)d.showModal()}
 const numIn=v=>String(v??"").replace(/[,_\s]/g,"");
 function renderAdmin(){
@@ -1251,6 +1326,7 @@ function renderAdmin(){
       <label>Tokens per day<input type="text" inputmode="numeric" id="aTokens" value="${L.tokens_day??""}" placeholder="e.g. 20000000"></label></div>
       <p class="hint">New builds are refused once a limit is used up, and a running build is stopped the moment the day's tokens reach the limit. Limits reset at midnight India time. Leave a box empty for no limit.</p>
     </fieldset>
+    ${runsHtml()}
     ${claudesHtml(a)}
     <fieldset><legend>Build passcode</legend>
       <label>New build passcode<input type="password" id="aBuildPass" autocomplete="new-password" placeholder="${a.has_build_passcode?"Leave empty to keep the current one":"At least 4 characters"}"></label>
@@ -1269,7 +1345,7 @@ function renderAdmin(){
     <div class="err" id="aErr"></div>
     <div class="row" style="display:flex;gap:10px;justify-content:space-between"><button class="btn btn-g btn-s" type="button" id="aLock">Lock admin</button><button class="btn btn-v btn-s" type="submit">Save changes</button></div>
   </form>`;
-  wireClaudes(a);
+  wireClaudes(a);wireSkills();clearInterval(RUNS_T);loadRuns();RUNS_T=setInterval(loadRuns,4000);
   $("#aLock").onclick=async()=>{await fetch("/api/admin/logout");await loadAdmin();renderAdmin();toast("Admin locked")};
   $("#admForm").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest(".crow2,.cmini")){e.preventDefault();const r=e.target.closest(".crow2");if(r&&e.target.matches("[data-cname]"))r.querySelector("[data-crename]").click()}});
   $("#admForm").onsubmit=async e=>{e.preventDefault();$("#aErr").textContent="";
@@ -1300,8 +1376,8 @@ function jobHtml(j){
   const gs=j.gh_state||"";
   return `<li class="job${live?" active":""} ${esc(j.status)}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
-    ${j.claude_name||j.req_model?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":""].filter(Boolean).join(" · "))}</span>`:""}
-    ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Cancelling the GitHub run…":(j.stage||"Working"))}</div><div class="bar"><i></i></div>`:""}
+    ${j.claude_name||j.req_model?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":"",j.skill_name&&j.skill_name!=="stunning-site-builder"?"skill: "+j.skill_name:""].filter(Boolean).join(" · "))}</span>`:""}
+    ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Stopping the build…":(j.phase||"Building on GitHub"))}</div><div class="bar"><i></i></div>`:""}
     ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
     ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}
     ${j.prompt&&!live?`<div class="jtime" style="color:var(--ink-2)">“${esc(j.prompt.slice(0,110))}${j.prompt.length>110?"…":""}”</div>`:""}

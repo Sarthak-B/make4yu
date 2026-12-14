@@ -41,7 +41,9 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
   "ALTER TABLE jobs ADD COLUMN claude_id TEXT", "ALTER TABLE jobs ADD COLUMN claude_name TEXT",
   "ALTER TABLE claudes ADD COLUMN model TEXT", "ALTER TABLE claudes ADD COLUMN effort TEXT", "ALTER TABLE claudes ADD COLUMN models TEXT", "ALTER TABLE claudes ADD COLUMN models_at TEXT",
   "ALTER TABLE jobs ADD COLUMN req_model TEXT", "ALTER TABLE jobs ADD COLUMN req_effort TEXT",
-  "ALTER TABLE jobs ADD COLUMN deleted INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN cancel_at INTEGER"];
+  "ALTER TABLE jobs ADD COLUMN deleted INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN cancel_at INTEGER",
+  "CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT, description TEXT, files INTEGER, size INTEGER, created_at TEXT, updated_at TEXT)",
+  "ALTER TABLE jobs ADD COLUMN skill_id TEXT", "ALTER TABLE jobs ADD COLUMN skill_name TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -441,12 +443,94 @@ async function listLeads(url, env) {
   if (q.get("status")) { where.push("status = ?"); args.push(q.get("status")); }
   const order = q.get("sort") === "new" ? "updated_at DESC" : "lead_score DESC, review_count DESC";
   const limit = Math.min(500, +q.get("limit") || 300);
-  const sql = `SELECT l.*, j.status AS job_status, j.stage AS job_stage FROM leads l LEFT JOIN jobs j ON j.id = l.last_job
+  const sql = `SELECT l.*, j.status AS job_status FROM leads l LEFT JOIN jobs j ON j.id = l.last_job
     ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY ${order} LIMIT ${limit}`;
   const { results } = await env.DB.prepare(sql).bind(...args).all();
   const stats = await env.DB.prepare(`SELECT COUNT(*) total, SUM(score_label='HOT') hot, SUM(website_status IN ('NO_WEBSITE','SOCIAL_ONLY')) noweb,
     (SELECT COUNT(DISTINCT lead_id) FROM jobs WHERE status='done' AND deleted=0 AND lead_id IS NOT NULL) sampled, MAX(updated_at) last FROM leads`).first();
   return json({ ok: true, leads: results.map(parseLead), stats });
+}
+
+// ---------- what the dashboard shows while a build runs (details stay in the admin panel) ----------
+function phaseOf(j) {
+  const st = String(j.stage || "");
+  if (j.status === "queued") return "Waiting for GitHub";
+  if (j.status === "cancelling") return "Stopping the build";
+  if (!isActive(j.status)) return st;
+  if (/upload/i.test(st)) return "Saving the sample";
+  if (/claude finished/i.test(st)) return "Finishing up";
+  if (/test|screen size|playwright|qa/i.test(st)) return "Testing on every screen";
+  if (/photo|unsplash|crop|compress|image|searching|opening/i.test(st)) return "Picking photos";
+  if (/planning/i.test(st)) return "Planning the website";
+  if (/writing|editing|building the page/i.test(st)) return "Building the website";
+  if (/starting|skill|reading/i.test(st)) return "Getting ready";
+  return "Building on GitHub";
+}
+
+// ---------- skills: the built-in one lives in the repo; imported ones are stored here and sent to the runner ----------
+const BUILTIN_SKILL = { id: "builtin", name: "stunning-site-builder", description: "make4yu's website skill (from the repo)", builtin: true };
+async function defaultSkillId(env) { return ((await getRaw(env, "settings")) || {}).default_skill || "builtin"; }
+async function listSkills(env) {
+  const { results } = await env.DB.prepare("SELECT id, name, description, files, size, created_at, updated_at FROM skills ORDER BY created_at DESC").all();
+  return [BUILTIN_SKILL, ...results];
+}
+async function getSkill(env, id) {
+  if (!id || id === "builtin") return BUILTIN_SKILL;
+  return env.DB.prepare("SELECT id, name, description FROM skills WHERE id=?").bind(id).first();
+}
+function frontmatter(md) {
+  const m = String(md).match(/^---\s*\n([\s\S]*?)\n---/); const out = {};
+  if (m) for (const line of m[1].split("\n")) { const k = line.match(/^(\w[\w-]*):\s*(.*)$/); if (k) out[k[1]] = k[2].replace(/^["']|["']$/g, "").trim(); }
+  return out;
+}
+async function skillsApi(req, env, path, method) {
+  if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403);
+  let mm;
+  if (path === "/api/skills" && method === "GET") return json({ ok: true, skills: await listSkills(env), default: await defaultSkillId(env) });
+  if (path === "/api/skills/default" && method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    if (!(await getSkill(env, b.id))) return bad("Unknown skill");
+    const cur = (await getRaw(env, "settings")) || {}; cur.default_skill = b.id === "builtin" ? null : b.id;
+    await setRaw(env, "settings", cur); return json({ ok: true });
+  }
+  if (path === "/api/skills" && method === "POST") {
+    const b = await req.json().catch(() => ({}));
+    const files = b.files && typeof b.files === "object" ? b.files : null;
+    if (!files) return bad("Send the skill files");
+    const clean = {}; let size = 0;
+    for (const [k, v] of Object.entries(files)) {
+      const pth = String(k).replace(/\\/g, "/").split("/").filter(x => x && x !== "." && x !== "..").join("/");
+      if (!pth || /(^|\/)(__MACOSX|\.DS_Store)/.test(pth)) continue;
+      clean[pth] = String(v); size += String(v).length * 0.75;
+    }
+    if (!clean["SKILL.md"]) return bad("A skill needs a SKILL.md at its top level");
+    if (size > 20e6) return bad("That skill is too big (over 20 MB)");
+    let md = ""; try { md = new TextDecoder().decode(unb64u(clean["SKILL.md"].replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""))); } catch { return bad("Couldn't read SKILL.md"); }
+    const fm = frontmatter(md), name = slugify(b.name || fm.name || "skill") || "skill";
+    const id = "sk_" + rid(8), t = now();
+    await env.SAMPLES.put("skill:" + id, JSON.stringify(clean));
+    await env.DB.prepare("INSERT INTO skills (id,name,description,files,size,created_at,updated_at) VALUES (?,?,?,?,?,?,?)")
+      .bind(id, name, String(fm.description || "").slice(0, 300), Object.keys(clean).length, Math.round(size), t, t).run();
+    return json({ ok: true, id, name });
+  }
+  if ((mm = path.match(/^\/api\/skills\/(sk_\w+)$/)) && method === "DELETE") {
+    if ((await defaultSkillId(env)) === mm[1]) return bad("This is the default skill. Make another one the default first.", 409);
+    await env.SAMPLES.delete("skill:" + mm[1]);
+    await env.DB.prepare("DELETE FROM skills WHERE id=?").bind(mm[1]).run();
+    return json({ ok: true });
+  }
+  if ((mm = path.match(/^\/api\/skills\/(sk_\w+|builtin)\/md$/)) && method === "GET") {
+    if (mm[1] === "builtin") return json({ ok: true, md: null });
+    const f = JSON.parse((await env.SAMPLES.get("skill:" + mm[1])) || "{}");
+    const md = f["SKILL.md"] ? new TextDecoder().decode(unb64u(f["SKILL.md"].replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""))) : "";
+    return json({ ok: true, md: md.slice(0, 20000), files: Object.keys(f) });
+  }
+  return bad("not found", 404);
+}
+async function adminRuns(env) {
+  const { results } = await env.DB.prepare("SELECT id,title,status,stage,log,claude_name,req_model,req_effort,skill_name,run_url,started_at,created_at FROM jobs WHERE deleted=0 AND (status IN ('queued','running','cancelling') OR finished_at >= ?) ORDER BY created_at DESC LIMIT 8")
+    .bind(new Date(Date.now() - 30 * 60e3).toISOString()).all();
+  return json({ ok: true, runs: results.map(r => ({ ...r, log: String(r.log || "").split("\n").slice(-40).join("\n") })) });
 }
 
 // ---------- jobs ----------
@@ -596,6 +680,9 @@ async function createJob(req, env) {
     const av = claude.models ? JSON.parse(claude.models) : {};
     if (av[reqModel]?.s === "no") return json({ ok: false, code: "model", error: `${MODELS.find(m => m.id === reqModel).name} is not available on ${claude.name}'s plan. Pick another model.` }, 400);
   }
+  const skillId = (body.skill_id && await isAdmin(req, env)) ? String(body.skill_id) : await defaultSkillId(env);
+  const skill = await getSkill(env, skillId);
+  if (!skill) return json({ ok: false, code: "skill", error: "That skill was removed. Pick another one in the Admin panel." }, 400);
   const prompt = String(body.prompt || "").trim().slice(0, 4000);
   let lead = null;
   if (body.lead_id) {
@@ -607,8 +694,8 @@ async function createJob(req, env) {
   const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
   const id = (slugify(title) || "sample") + "-" + rid(6);
   const t = now();
-  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?)`)
-    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort).run();
+  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort,skill_id,skill_name) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?,?,?)`)
+    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort, skill.id, skill.name).run();
   if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
   try {
     const runId = await dispatch(env, id);
@@ -621,8 +708,8 @@ async function createJob(req, env) {
   }
   return json({ ok: true, id });
 }
-const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort";
-async function listJobs(url, env) {
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort,skill_name";
+async function listJobs(url, env, admin = false) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
     ? env.DB.prepare(`SELECT ${JOB_COLS} FROM jobs WHERE lead_id=? AND deleted=0 ORDER BY created_at DESC LIMIT 50`).bind(lead)
@@ -633,7 +720,11 @@ async function listJobs(url, env) {
     j.status = "failed"; j.error = j.error || "The build stopped reporting. Open the GitHub run to see why.";
     await env.DB.prepare("UPDATE jobs SET status='failed', error=? WHERE id=?").bind(j.error, j.id).run();
   }
-  return json({ ok: true, jobs: results.map(({ gh_at, cancel_sent, ...j }) => j) });
+  return json({ ok: true, admin, jobs: results.map(({ gh_at, cancel_sent, ...j }) => {
+    const phase = phaseOf(j);
+    if (!admin) { j.stage = isActive(j.status) ? phase : j.stage; j.skill_name = undefined; }
+    return { ...j, phase };
+  }) });
 }
 async function cancelJob(id, env) {
   const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
@@ -653,8 +744,9 @@ async function cancelJob(id, env) {
   const after = await syncJob(env, { ...j, gh_at: 0 }, true).catch(() => j);
   return json({ ok: true, status: after.status });
 }
-async function jobDetail(id, env) {
+async function jobDetail(id, env, admin) {
   const j = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
+  if (j && !admin) { j.log = undefined; j.stage = phaseOf(j); }
   return j ? json({ ok: true, job: j }) : bad("not found", 404);
 }
 // called by the GitHub runner
@@ -672,8 +764,15 @@ async function jobSpec(id, req, env) {
     claude = { id: c.id, name: c.name, kind: c.kind, token };
     await env.DB.prepare("UPDATE claudes SET last_used=? WHERE id=?").bind(now(), c.id).run();
   }
+  let skill = { id: "builtin", name: BUILTIN_SKILL.name, builtin: true };
+  if (j.skill_id && j.skill_id !== "builtin") {
+    const sk = await env.DB.prepare("SELECT id, name FROM skills WHERE id=?").bind(j.skill_id).first();
+    const files = sk && await env.SAMPLES.get("skill:" + sk.id);
+    if (!sk || !files) return json({ ok: false, error: `The skill "${j.skill_name || j.skill_id}" was removed before this build started.` }, 410);
+    skill = { id: sk.id, name: sk.name, files: JSON.parse(files) };
+  }
   const { token_enc, ...jobOut } = j;
-  return json({ ok: true, job: jobOut, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j), claude });
+  return json({ ok: true, job: jobOut, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j), claude, skill });
 }
 async function jobStatus(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -883,7 +982,9 @@ export default {
       if (p === "/api/me") return json({ ok: true, repo: env.GITHUB_REPO, ready: { github: !!env.GITHUB_TOKEN, build: !!env.BUILD_KEY, ingest: !!env.INGEST_KEY } });
       if (p === "/api/leads" && m === "GET") return listLeads(url, env);
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);
-      if (p === "/api/jobs" && m === "GET") return listJobs(url, env);
+      if (p === "/api/jobs" && m === "GET") return listJobs(url, env, await isAdmin(req, env));
+      if (p.startsWith("/api/skills")) return skillsApi(req, env, p, m);
+      if (p === "/api/admin/runs" && m === "GET") { if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403); return adminRuns(env); }
       if (p === "/api/jobs" && m === "POST") return createJob(req, env);
       if ((mm = p.match(/^\/api\/jobs\/([\w-]+)\/cancel$/)) && m === "POST") return cancelJob(mm[1], env);
       if ((mm = p.match(/^\/api\/jobs\/([\w-]+)\/html$/)) && m === "GET") {
@@ -891,7 +992,7 @@ export default {
         return sampleHtml(mm[1], url, env);
       }
       if ((mm = p.match(/^\/api\/jobs\/([\w-]+)$/))) {
-        if (m === "GET") return jobDetail(mm[1], env);
+        if (m === "GET") return jobDetail(mm[1], env, await isAdmin(req, env));
         if (m === "DELETE") return delJob(mm[1], env);
       }
       return bad("not found", 404);

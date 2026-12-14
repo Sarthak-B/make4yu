@@ -76,3 +76,12 @@ npx wrangler dev
 - Rename, reorder, replace the token or remove any Claude there. Tokens are encrypted (AES-GCM, key from `TOKEN_KEY` or `BUILD_KEY`) and never sent back to the browser; the runner gets the token only with the build key and masks it in the GitHub log.
 - Pick the Claude under the prompt box or in the passcode window. Every build still needs the build passcode and counts toward the daily limits. With no Claude connected, builds use the repo's `CLAUDE_CODE_OAUTH_TOKEN` secret.
 - The stunning-site-builder skill lives in `samplebuild/skill` and is loaded for every build, so a newly connected Claude needs nothing installed.
+
+## What the team sees vs. the admin
+- Build cards show only a simple status (Waiting for GitHub, Getting ready, Picking photos, Building the website, Testing on every screen, Saving the sample). Raw steps, file paths and logs are kept out of the dashboard API for non-admins.
+- Admin panel → **Live runs** shows each running build step by step with its log (and builds from the last 30 minutes).
+
+## Skills
+- Admin panel → **Skills**: the built-in stunning-site-builder (from `samplebuild/skill`) plus any skill you import (a `SKILL.md`, or a `.zip` / `.skill` of the folder).
+- **Make default** = the skill every build uses. While unlocked as admin, the **Skill** menu in the build bar picks a skill for a single build; everyone else always gets the default.
+- Imported skills are stored in the Worker (KV) and written into `.claude/skills/<name>` on the runner for that build.

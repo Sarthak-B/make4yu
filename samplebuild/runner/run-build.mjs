@@ -7,7 +7,7 @@
 // env: SAMPLEBUILD_URL, BUILD_KEY, JOB_ID, CLAUDE_MODEL (optional), MAX_TURNS (optional)
 import { spawn } from "node:child_process";
 import { readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
 
 const BASE = (process.env.SAMPLEBUILD_URL || "https://samplebuild.make4yu.com").replace(/\/$/, "");
 const KEY = process.env.BUILD_KEY;
@@ -59,7 +59,23 @@ await post("running", { stage: "Starting Claude Code", plan: await planUsage() }
 
 mkdirSync(join(WORK, "out"), { recursive: true });
 
-const skillDir = ".claude/skills/stunning-site-builder";
+// The skill for this run: the built-in one (copied from the repo by the workflow) or one imported in the admin panel
+const SK = spec.skill || { name: "stunning-site-builder", builtin: true };
+const skillName = String(SK.name || "skill").replace(/[^\w-]/g, "-");
+const skillDir = ".claude/skills/" + (SK.builtin ? "stunning-site-builder" : skillName);
+if (!SK.builtin && SK.files) {
+  for (const [rel, b64] of Object.entries(SK.files)) {
+    const safe = rel.split("/").filter(x => x && x !== "." && x !== "..").join("/");
+    if (!safe) continue;
+    const dest = join(skillDir, safe);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, Buffer.from(b64, "base64"));
+  }
+  console.log(`Skill: ${skillName} (${Object.keys(SK.files).length} files, imported in the dashboard)`);
+} else console.log("Skill: stunning-site-builder (from the repo)");
+const skillIntro = SK.builtin
+  ? `FIRST read ${skillDir}/SKILL.md and ${skillDir}/references/studio-build.md in full, then follow the skill exactly (it is the "stunning-site-builder" skill). Use ${skillDir}/scripts/site_engine.py and copy structure from ${skillDir}/examples/.`
+  : `FIRST read ${skillDir}/SKILL.md in full, then follow that skill exactly (it is the "${skillName}" skill). Read any reference files it points to inside ${skillDir}.`;
 const task = lead
   ? `Build a sample website for this real local business so we can pitch it to them.\n\n${brief}` +
     (job.prompt ? `\n\nExtra instructions from Arman (follow these first):\n${job.prompt}` : "")
@@ -67,7 +83,7 @@ const task = lead
 
 const prompt = `You are building a make4yu sample website, unattended. Nobody will answer questions, so make confident decisions and keep going until the site is finished.
 
-FIRST read ${skillDir}/SKILL.md and ${skillDir}/references/studio-build.md in full, then follow the skill exactly (it is the "stunning-site-builder" skill). Use ${skillDir}/scripts/site_engine.py and copy structure from ${skillDir}/examples/.
+${skillIntro}
 
 ${task}
 
@@ -75,10 +91,10 @@ Rules for this run:
 - Work only inside ${WORK}. Put your generator, images and scratch files in ${WORK}/src.
 - The ONLY deliverable is ONE fully self-contained HTML file (all images embedded) at ${OUT}. Keep it under 8 MB.
 - Use the business's real name. Never invent ratings, review counts, awards, degrees or years in business; only use facts given above, otherwise write neutral copy.
-- Use real photos (download from images.unsplash.com as the skill explains) and check every photo.
+- Use real photos (download from images.unsplash.com${SK.builtin ? " as the skill explains" : ""}) and check every photo.
 - If a phone number is given, use it for the call and WhatsApp buttons; otherwise use make4yu's number 916397988191.
 - Test it the way the skill says (Playwright, every viewport, both themes, no overflow, no script errors) and fix what you find.
-- Do NOT deploy or publish the site anywhere (no Cloudflare, Vercel, Netlify, GitHub Pages, tunnels or file hosts), and do not commit, push or open pull requests. The skill's "Delivery and deploy" steps do not apply here: the only output is the index.html file. Do not touch files outside ${WORK} and ${skillDir}.
+- Do NOT deploy or publish the site anywhere (no Cloudflare, Vercel, Netlify, GitHub Pages, tunnels or file hosts), and do not commit, push or open pull requests. Any "delivery", "deploy" or "publish" steps in the skill do not apply here: the only output is the index.html file. Do not touch files outside ${WORK} and ${skillDir}.
 - When ${OUT} is final, reply with one line: SAMPLE_DONE`;
 
 writeFileSync(join(WORK, "prompt.txt"), prompt);
@@ -119,7 +135,7 @@ let stage = "Reading the skill", lastPost = 0, turns = 0;
 const push = line => { log.push(line); if (log.length > 60) log.shift(); console.log(line); };
 function describeTool(t) {
   const i = t.input || {};
-  const f = s => String(s || "").replace(WORK + "/", "").replace(/^.*\.claude\/skills\/stunning-site-builder\//, "skill/");
+  const f = s => String(s || "").replace(WORK + "/", "").replace(/^.*\.claude\/skills\/[^/]+\//, "skill/");
   switch (t.name) {
     case "Read": return "Reading " + f(i.file_path);
     case "Write": return "Writing " + f(i.file_path);
