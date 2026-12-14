@@ -344,6 +344,67 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
   .amb i,.composer::after,.login form::before{animation:none!important}
 }
 
+/* ===== Claude usage ===== */
+.usage{padding:20px;margin-bottom:22px}
+.u-head{display:flex;justify-content:space-between;align-items:start;gap:14px;flex-wrap:wrap}
+.u-head h2{font-size:1.3rem}
+.u-sub{color:var(--ink-3);font-size:.86rem;margin-top:4px}
+.u-actions{display:flex;gap:10px;align-items:center}
+.u-form{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:12px;align-items:end;margin-top:16px;padding:16px;border:1px solid var(--line-2);border-radius:16px;background:var(--bg-2);animation:rowin .4s var(--ease) backwards}
+.u-form label{display:grid;gap:6px;font-size:.78rem;color:var(--ink-3)}
+.u-form input{height:42px;padding:0 12px}
+.u-fbtns{display:flex;gap:8px}
+.u-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:16px;margin-top:18px}
+.u-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.u-tile{background:var(--bg-2);border:1px solid var(--line);border-radius:16px;padding:14px 16px;display:grid;gap:4px;min-width:0}
+.u-tile span{font-size:.76rem;color:var(--ink-3)}
+.u-tile b{font:800 1.7rem/1.1 "Bricolage Grotesque";letter-spacing:-.02em}
+.u-tile small{font-size:.74rem;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-left{background:var(--bg-2);border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:14px;align-content:start}
+.u-left h3,.u-chart h3{font-size:.76rem;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);font-family:"Instrument Sans";font-weight:600}
+.meter{display:grid;gap:7px}
+.meter .mt{display:flex;justify-content:space-between;gap:10px;font-size:.86rem}
+.meter .mt b{font-weight:600}
+.meter .mt span{color:var(--ink-3)}
+.meter .bar2{height:8px;border-radius:8px;background:var(--surface-2);overflow:hidden}
+.meter .bar2 i{display:block;height:100%;border-radius:8px;background:var(--violet);width:0;transition:width 1s var(--ease)}
+.meter.warn .bar2 i{background:var(--warm)}.meter.crit .bar2 i{background:var(--err)}
+.meter .note{font-size:.76rem;color:var(--ink-3)}
+.meter .flag{font-weight:600}
+.meter.warn .flag{color:var(--warm)}.meter.crit .flag{color:var(--err)}
+.u-empty{font-size:.84rem;color:var(--ink-3)}
+.u-empty button{color:var(--violet-2);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.u-chart{grid-column:1/-1;background:var(--bg-2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.u-ch-h{display:flex;justify-content:space-between;align-items:baseline}
+.u-ch-h span{font-size:.76rem;color:var(--ink-3)}
+.u-svg{position:relative;height:190px;margin-top:10px}
+.u-svg svg{width:100%;height:100%;overflow:visible}
+.u-svg .gl{stroke:var(--line);stroke-width:1}
+.u-svg .ax{fill:var(--ink-3);font:500 11px "Instrument Sans"}
+.u-svg .bar{fill:var(--violet);transition:opacity .2s}
+.u-svg .hit{fill:transparent;cursor:default}
+.u-svg.hov .bar{opacity:.45}.u-svg.hov .bar.on{opacity:1}
+.u-svg .bar{transform-origin:center bottom;transform-box:fill-box;animation:grow .8s var(--ease) backwards}
+@keyframes grow{from{transform:scaleY(0)}}
+.u-tip{position:absolute;pointer-events:none;z-index:5;background:var(--raise);border:1px solid var(--line-2);border-radius:12px;padding:10px 12px;font-size:.78rem;box-shadow:0 18px 40px -16px rgba(0,0,0,.6);min-width:170px;opacity:0;transform:translateY(4px);transition:opacity .15s,transform .15s}
+.u-tip.on{opacity:1;transform:none}
+.u-tip b{display:block;font-size:.84rem;margin-bottom:4px}
+.u-tip div{display:flex;justify-content:space-between;gap:14px;color:var(--ink-2)}
+.u-table summary{cursor:pointer;font-size:.78rem;color:var(--ink-3);margin-top:8px}
+.u-table table{width:100%;border-collapse:collapse;font-size:.8rem;margin-top:8px}
+.u-table th,.u-table td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line)}
+.u-table th:first-child,.u-table td:first-child{text-align:left}
+.u-livebox{grid-column:1/-1;display:grid;gap:10px}
+.u-livebox:empty{display:none}
+.u-run{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px 16px;border-radius:16px;border:1px solid var(--vt);background:linear-gradient(110deg,var(--vt),transparent 70%)}
+.u-run b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.u-run .big{font:800 1.4rem "Bricolage Grotesque";font-variant-numeric:tabular-nums;text-align:right}
+.u-run .sub{grid-column:1/-1;display:flex;gap:14px;flex-wrap:wrap;font-size:.76rem;color:var(--ink-3)}
+.u-run .sub span b{color:var(--ink-2);font-weight:600}
+.jtok{font-size:.74rem;color:var(--ink-3);margin-top:6px;font-variant-numeric:tabular-nums}
+@media (max-width:900px){.u-grid{grid-template-columns:minmax(0,1fr)}.u-form{grid-template-columns:1fr 1fr}.u-fbtns{grid-column:1/-1}}
+@media (max-width:640px){.usage{padding:16px}.u-tile b{font-size:1.35rem}.u-tile small{white-space:normal}.u-form{grid-template-columns:1fr}}
+
 @media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}.rail{position:static}.rail .card{max-height:none}}
 @media (max-width:1100px){.ddrow{justify-content:flex-start;flex:1 1 100%}}
 @media (max-width:640px){
@@ -406,6 +467,38 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
       <div class="stat spot"><b id="sNoweb">0</b><span>no proper website</span></div>
       <div class="stat spot"><b id="sSampled" style="color:var(--violet-2)">0</b><span>with a sample</span></div>
     </div>
+
+    <section class="card usage" id="usage" data-in style="--d:2" aria-labelledby="u-h">
+      <div class="u-head">
+        <div><h2 id="u-h">Claude usage</h2><p class="u-sub">Tokens used by sample builds, live while a build runs.</p></div>
+        <div class="u-actions"><span class="pill live u-live hide" id="uLive"><i></i><span>Counting live</span></span><button class="btn btn-g btn-s" id="uBudgetBtn" type="button">Set budget</button></div>
+      </div>
+      <form class="u-form hide" id="uForm">
+        <label>Monthly budget (USD)<input type="text" inputmode="decimal" id="uBudget" placeholder="e.g. 100"></label>
+        <label>Monthly token budget<input type="text" inputmode="numeric" id="uTokBudget" placeholder="e.g. 50000000 (optional)"></label>
+        <label>Plan name<input type="text" id="uPlan" placeholder="e.g. Claude Max (optional)"></label>
+        <div class="u-fbtns"><button class="btn btn-v btn-s" type="submit">Save</button><button class="btn btn-g btn-s" type="button" id="uCancel">Close</button></div>
+      </form>
+      <div class="u-grid">
+        <div class="u-tiles">
+          <div class="u-tile"><span>Tokens today</span><b id="uToday">0</b><small id="uTodaySub">&nbsp;</small></div>
+          <div class="u-tile"><span>Tokens this month</span><b id="uMonth">0</b><small id="uMonthSub">&nbsp;</small></div>
+          <div class="u-tile"><span>Cost this month</span><b id="uCost">$0</b><small>API-equivalent estimate</small></div>
+          <div class="u-tile"><span>Per finished sample</span><b id="uAvg">–</b><small id="uAvgSub">&nbsp;</small></div>
+        </div>
+        <div class="u-left">
+          <h3>Credits left</h3>
+          <div id="uBudgetBox"></div>
+          <div id="uPlanBox"></div>
+        </div>
+        <div class="u-chart">
+          <div class="u-ch-h"><h3>Tokens per day</h3><span>Last 14 days</span></div>
+          <div class="u-svg" id="uChart" role="img" aria-label="Tokens used per day, last 14 days"></div>
+          <details class="u-table"><summary>Show as table</summary><div id="uTable"></div></details>
+        </div>
+        <div class="u-livebox" id="uLiveBox"></div>
+      </div>
+    </section>
 
     <div class="grid">
       <div>
@@ -513,6 +606,76 @@ $("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent
   if(!r.ok){$("#loginErr").textContent=r.error||"Wrong password";const f=$("#loginForm");f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");return}
   document.body.classList.remove("ready");await start();requestAnimationFrame(()=>document.body.classList.add("ready"))};
 $("#logoutBtn").onclick=async()=>{await fetch("/api/logout");location.reload()};
+
+
+/* ===== Claude usage ===== */
+const tokOf=j=>(+j.in_tok||0)+(+j.out_tok||0)+(+j.cache_w||0)+(+j.cache_r||0);
+function fmtTok(n){n=+n||0;if(n>=1e9)return(n/1e9).toFixed(2)+"B";if(n>=1e6)return(n/1e6).toFixed(n>=1e7?1:2)+"M";if(n>=1e3)return(n/1e3).toFixed(n>=1e4?0:1)+"K";return String(Math.round(n))}
+const usd=n=>"$"+(+n||0).toFixed((+n||0)<10?2:0);
+let USAGE=null;
+function tween(el,to,fmt){const from=+el.dataset.n||0;el.dataset.n=to;if(from===to){el.textContent=fmt(to);return}const t0=performance.now(),d=700;(function f(t){const p=Math.min(1,(t-t0)/d),e=1-Math.pow(1-p,3);el.textContent=fmt(from+(to-from)*e);if(p<1)requestAnimationFrame(f)})(t0)}
+function meter(label,used,total,fmt,note,isPct){
+  const pct=total>0?Math.min(100,used/total*100):0,left=Math.max(0,total-used);
+  const cls=pct>=90?"crit":pct>=70?"warn":"";
+  return `<div class="meter ${cls}"><div class="mt"><b>${label}</b><span>${isPct?Math.round(100-pct)+"% left":fmt(left)+" left of "+fmt(total)}</span></div><div class="bar2"><i data-w="${pct.toFixed(1)}"></i></div><div class="note">${pct.toFixed(0)}% used${cls?` · <span class="flag">${cls==="crit"?"almost out":"running low"}</span>`:""}${note?" · "+note:""}</div></div>`;
+}
+function renderUsage(u){
+  USAGE=u;const st=u.settings||{},m=u.month||{},t=u.today||{};
+  tween($("#uToday"),+t.tokens||0,fmtTok);tween($("#uMonth"),+m.tokens||0,fmtTok);
+  tween($("#uCost"),+m.cost||0,usd);
+  $("#uTodaySub").textContent=`${t.builds||0} build${t.builds==1?"":"s"} · ${usd(t.cost)}`;
+  $("#uMonthSub").textContent=`${fmtTok(m.input)} in · ${fmtTok(m.output)} out · ${fmtTok((+m.cache_read||0)+(+m.cache_write||0))} cache`;
+  const done=+(u.all&&u.all.samples)||0;
+  $("#uAvg").textContent=done?fmtTok((+u.all.tokens||0)/done):"–";
+  $("#uAvgSub").textContent=done?`${usd((+u.all.cost||0)/done)} each · ${done} sample${done==1?"":"s"}`:"No finished samples yet";
+  // credits left
+  let b="";
+  if(st.budget_usd)b+=meter("Monthly budget",+m.cost||0,+st.budget_usd,usd,"resets on the 1st");
+  if(st.budget_tokens)b+=meter("Monthly tokens",+m.tokens||0,+st.budget_tokens,fmtTok);
+  if(!b)b=`<p class="u-empty">Set a monthly budget to see how much is left. <button type="button" data-budget>Set budget</button></p>`;
+  $("#uBudgetBox").innerHTML=b;
+  const pl=u.plan,rows=[];
+  const lim=(k,lbl)=>{const x=pl&&pl[k];if(!x||x.utilization==null)return;const used=+x.utilization;const r=x.resets_at?new Date(x.resets_at):null;
+    rows.push(meter(lbl,used,100,v=>Math.round(v)+"%",r?"resets "+r.toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"}):"",true))};
+  lim("five_hour","5-hour limit");lim("seven_day","Weekly limit");lim("seven_day_opus","Weekly Opus limit");
+  $("#uPlanBox").innerHTML=rows.length?`<div style="display:grid;gap:14px">${rows.join("")}<p class="note u-empty">${esc(st.plan_name||"Claude plan")} limits · checked ${ago(pl._at)}</p></div>`
+    :`<p class="u-empty">${esc(st.plan_name||"Claude plan")} limits show here after the next build, when your subscription token reports them.</p>`;
+  requestAnimationFrame(()=>$$("#usage .bar2 i").forEach(i=>i.style.width=i.dataset.w+"%"));
+  // live builds
+  const live=(u.live||[]);$("#uLive").classList.toggle("hide",!live.length);
+  $("#uLiveBox").innerHTML=live.map(j=>`<div class="u-run"><b>${esc(j.title)}</b><span class="big" data-tok="${tokOf(j)}">${fmtTok(tokOf(j))}</span>
+    <div class="sub"><span>Input <b>${fmtTok(j.in_tok)}</b></span><span>Output <b>${fmtTok(j.out_tok)}</b></span><span>Cache <b>${fmtTok((+j.cache_r||0)+(+j.cache_w||0))}</b></span><span>${j.turns||0} turns</span>${j.model?`<span>${esc(j.model)}</span>`:""}<span>cost shows when the build ends</span></div></div>`).join("");
+  drawChart(u.days||[]);
+}
+function drawChart(days){
+  const box=$("#uChart"),W=box.clientWidth||600,H=190,pl=44,pb=24,pt=8;
+  const map=new Map(days.map(d=>[d.day,d]));const list=[];
+  for(let i=13;i>=0;i--){const d=new Date(Date.now()-i*864e5).toISOString().slice(0,10);list.push(map.get(d)||{day:d,tokens:0,input:0,output:0,cache_read:0,cache_write:0,cost:0,builds:0})}
+  const max=Math.max(1,...list.map(d=>+d.tokens||0));
+  const nice=(v=>{const p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return(f<=1?1:f<=2?2:f<=5?5:10)*p})(max);
+  const iw=W-pl-8,ih=H-pb-pt,bw=iw/list.length,gap=Math.max(bw*.3,bw-28),step=W<520?4:W<900?2:1;
+  let g="";for(let k=0;k<=4;k++){const y=pt+ih-ih*k/4;g+=`<line class="gl" x1="${pl}" x2="${W-8}" y1="${y}" y2="${y}"/><text class="ax" x="${pl-8}" y="${y+4}" text-anchor="end">${fmtTok(nice*k/4)}</text>`}
+  let bars="",hits="",lab="";
+  list.forEach((d,i)=>{const v=+d.tokens||0,h=v?Math.max(3,ih*v/nice):0,x=pl+i*bw+gap/2,w=bw-gap,y=pt+ih-h;
+    if(h)bars+=`<path class="bar" data-i="${i}" style="animation-delay:${i*30}ms" d="M${x},${y+h}V${y+Math.min(4,h)}Q${x},${y} ${x+Math.min(4,w/2)},${y}H${x+w-Math.min(4,w/2)}Q${x+w},${y} ${x+w},${y+Math.min(4,h)}V${y+h}Z"/>`;
+    hits+=`<rect class="hit" data-i="${i}" x="${pl+i*bw}" y="${pt}" width="${bw}" height="${ih}"/>`;
+    if((list.length-1-i)%step===0){const dt=new Date(d.day+"T00:00:00");lab+=`<text class="ax" x="${x+w/2}" y="${H-6}" text-anchor="middle">${dt.toLocaleDateString([], {day:"numeric",month:"short"})}</text>`}});
+  box.innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${g}${bars}${lab}${hits}</svg><div class="u-tip" id="uTip"></div>`;
+  const tip=$("#uTip");
+  box.querySelectorAll(".hit").forEach(r=>{r.addEventListener("pointerenter",()=>{const i=+r.dataset.i,d=list[i];box.classList.add("hov");box.querySelectorAll(".bar").forEach(b=>b.classList.toggle("on",+b.dataset.i===i));
+    tip.innerHTML=`<b>${new Date(d.day+"T00:00:00").toLocaleDateString([], {weekday:"short",day:"numeric",month:"short"})}</b><div><span>Total</span><span>${fmtTok(d.tokens)}</span></div><div><span>Input</span><span>${fmtTok(d.input)}</span></div><div><span>Output</span><span>${fmtTok(d.output)}</span></div><div><span>Cache</span><span>${fmtTok((+d.cache_read||0)+(+d.cache_write||0))}</span></div><div><span>Cost</span><span>${usd(d.cost)}</span></div><div><span>Builds</span><span>${d.builds||0}</span></div>`;
+    const x=(pl+i*bw+bw/2)/W*box.clientWidth;tip.style.left=Math.min(box.clientWidth-180,Math.max(0,x-90))+"px";tip.style.top="-8px";tip.classList.add("on")});
+    r.addEventListener("pointerleave",()=>{box.classList.remove("hov");tip.classList.remove("on")})});
+  $("#uTable").innerHTML=`<table><thead><tr><th>Day</th><th>Tokens</th><th>Input</th><th>Output</th><th>Cache</th><th>Cost</th><th>Builds</th></tr></thead><tbody>${list.slice().reverse().map(d=>`<tr><td>${d.day}</td><td>${fmtTok(d.tokens)}</td><td>${fmtTok(d.input)}</td><td>${fmtTok(d.output)}</td><td>${fmtTok((+d.cache_read||0)+(+d.cache_write||0))}</td><td>${usd(d.cost)}</td><td>${d.builds||0}</td></tr>`).join("")}</tbody></table>`;
+}
+async function loadUsage(){const r=await api("/api/usage").catch(()=>null);if(r&&r.ok)renderUsage(r)}
+let uRT;addEventListener("resize",()=>{clearTimeout(uRT);uRT=setTimeout(()=>USAGE&&drawChart(USAGE.days||[]),150)});
+function openBudget(){const f=$("#uForm"),st=(USAGE&&USAGE.settings)||{};$("#uBudget").value=st.budget_usd??"";$("#uTokBudget").value=st.budget_tokens??"";$("#uPlan").value=st.plan_name??"";f.classList.remove("hide");$("#uBudget").focus()}
+$("#uBudgetBtn").onclick=openBudget;
+$("#usage").addEventListener("click",e=>{if(e.target.closest("[data-budget]"))openBudget()});
+$("#uCancel").onclick=()=>$("#uForm").classList.add("hide");
+$("#uForm").onsubmit=async e=>{e.preventDefault();const r=await api("/api/usage/settings",{method:"POST",body:{budget_usd:$("#uBudget").value.trim(),budget_tokens:$("#uTokBudget").value.replace(/[,_\s]/g,""),plan_name:$("#uPlan").value.trim()}});
+  if(r.ok){toast("Budget saved");$("#uForm").classList.add("hide");loadUsage()}else toast(r.error||"Could not save")};
 
 /* custom dropdowns (keep the real <select> for state) */
 const CHK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
@@ -708,6 +871,7 @@ function jobHtml(j){
     ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}
     ${j.prompt&&!live?`<div class="jtime" style="color:var(--ink-2)">“${esc(j.prompt.slice(0,110))}${j.prompt.length>110?"…":""}”</div>`:""}
     ${gs?`<div class="gh ${esc(gs)}"><i></i>${esc(GHLBL[gs]||("GitHub: "+gs))}</div>`:""}
+    ${tokOf(j)?`<div class="jtok">${fmtTok(tokOf(j))} tokens${j.cost_usd?" · $"+(+j.cost_usd).toFixed(2):""}${j.turns?" · "+j.turns+" turns":""}</div>`:""}
     <div class="jtime">${live?"Running "+dur(j.started_at||j.created_at):(j.finished_at?(j.status==="done"?"Took ":"Ran ")+dur(j.started_at||j.created_at,j.finished_at)+" · ":"")+ago(j.finished_at||j.created_at)}${j.size?" · "+(j.size/1048576).toFixed(1)+" MB":""}</div>
     <div class="jbtns">
       ${j.status==="done"?`<button class="btn btn-v btn-s" data-view="${esc(j.id)}">Preview</button><a class="btn btn-g btn-s" href="${esc(dlUrl(j.id))}" download="index.html">Download index.html</a>`:""}
@@ -740,7 +904,7 @@ function wireJobBtns(root){
 wireJobBtns($("#jobs"));
 $$(".stat.spot").forEach(el=>el.addEventListener("pointermove",e=>{const r=el.getBoundingClientRect();el.style.setProperty("--x",(e.clientX-r.left)+"px");el.style.setProperty("--y",(e.clientY-r.top)+"px")}));
 async function loadJobs(){
-  const r=await api("/api/jobs");if(!r.ok)return;
+  const r=await api("/api/jobs");if(!r.ok)return;loadUsage();
   const before=new Map(JOBS.map(j=>[j.id,j.status]));JOBS=r.jobs;JFLASH={};
   for(const j of JOBS){const b=before.get(j.id);if(b&&b!==j.status&&["done","failed","cancelled"].includes(j.status)){JFLASH[j.id]=j.status==="done"?"done":"fail";toast(j.status==="done"?`“${j.title}” sample is ready`:j.status==="cancelled"?`“${j.title}” build cancelled`:`“${j.title}” build failed`);loadLeads()}}
   if(!LEADS.length||JOBS.some(j=>j.lead_id&&before.get(j.id)!==j.status))renderLeads();

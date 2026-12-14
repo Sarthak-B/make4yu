@@ -31,7 +31,10 @@ const SCHEMA = [
   `CREATE INDEX IF NOT EXISTS jobs_created ON jobs(created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS jobs_lead ON jobs(lead_id)`,
 ];
-const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN run_id TEXT", "ALTER TABLE jobs ADD COLUMN cancel_req INTEGER DEFAULT 0",
+const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN out_tok INTEGER DEFAULT 0",
+  "ALTER TABLE jobs ADD COLUMN cache_w INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN cache_r INTEGER DEFAULT 0",
+  "ALTER TABLE jobs ADD COLUMN cost_usd REAL DEFAULT 0", "ALTER TABLE jobs ADD COLUMN turns INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN model TEXT",
+  "CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, at TEXT)","ALTER TABLE jobs ADD COLUMN run_id TEXT", "ALTER TABLE jobs ADD COLUMN cancel_req INTEGER DEFAULT 0",
   "ALTER TABLE jobs ADD COLUMN cancel_sent INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_at INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_state TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
@@ -297,7 +300,7 @@ async function createJob(req, env) {
   }
   return json({ ok: true, id });
 }
-const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state";
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model";
 async function listJobs(url, env) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
@@ -344,6 +347,7 @@ async function jobStatus(id, req, env) {
   const b = await req.json().catch(() => ({}));
   const cur = await env.DB.prepare("SELECT status, cancel_req FROM jobs WHERE id=?").bind(id).first();
   if (!cur) return bad("not found", 404);
+  await saveUsage(env, id, b);
   if (cur.cancel_req || cur.status === "cancelled" || cur.status === "cancelling") {
     if (b.log) await env.DB.prepare("UPDATE jobs SET log=? WHERE id=?").bind(String(b.log).slice(-6000), id).run();
     return json({ ok: true, cancel: true });
@@ -355,6 +359,40 @@ async function jobStatus(id, req, env) {
     .bind(st, b.stage ? String(b.stage).slice(0, 300) : null, b.log ? String(b.log).slice(-6000) : null, b.run_url || null, b.error ? String(b.error).slice(0, 1000) : null,
       t, st, t, st, t, id).run();
   return json({ ok: true });
+}
+// Token usage reported by the runner (cumulative for the build) + the Claude plan's limits when available
+async function saveUsage(env, id, b) {
+  const u = b.usage;
+  if (u && typeof u === "object") {
+    const n = x => Math.max(0, Math.round(+x || 0));
+    await env.DB.prepare("UPDATE jobs SET in_tok=?, out_tok=?, cache_w=?, cache_r=?, cost_usd=MAX(cost_usd,?), turns=?, model=COALESCE(?,model) WHERE id=?")
+      .bind(n(u.input), n(u.output), n(u.cache_write), n(u.cache_read), Math.max(0, +u.cost_usd || 0), n(u.turns), u.model ? String(u.model).slice(0, 80) : null, id).run();
+  }
+  if (b.plan && typeof b.plan === "object") {
+    await env.DB.prepare("INSERT INTO kv (k,v,at) VALUES ('plan',?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at").bind(JSON.stringify(b.plan).slice(0, 4000), now()).run();
+  }
+}
+async function getKV(env, k) { const r = await env.DB.prepare("SELECT v, at FROM kv WHERE k=?").bind(k).first(); return r ? { ...JSON.parse(r.v), _at: r.at } : null; }
+async function usage(env) {
+  const tot = "COALESCE(SUM(in_tok+out_tok+cache_w+cache_r),0) AS tokens, COALESCE(SUM(in_tok),0) AS input, COALESCE(SUM(out_tok),0) AS output, COALESCE(SUM(cache_w),0) AS cache_write, COALESCE(SUM(cache_r),0) AS cache_read, COALESCE(SUM(cost_usd),0) AS cost, COUNT(*) AS builds, COALESCE(SUM(status='done'),0) AS samples";
+  const d = new Date(), today = d.toISOString().slice(0, 10), month = today.slice(0, 7) + "-01";
+  const week = new Date(Date.now() - 6 * 864e5).toISOString().slice(0, 10);
+  const q = (where, ...a) => env.DB.prepare(`SELECT ${tot} FROM jobs WHERE ${where}`).bind(...a).first();
+  const [t, w, m, all] = await Promise.all([q("created_at >= ?", today), q("created_at >= ?", week), q("created_at >= ?", month), q("1=1")]);
+  const since = new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10);
+  const { results: days } = await env.DB.prepare(`SELECT substr(created_at,1,10) AS day, ${tot} FROM jobs WHERE created_at >= ? GROUP BY day ORDER BY day`).bind(since).all();
+  const { results: live } = await env.DB.prepare("SELECT id,title,status,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,started_at FROM jobs WHERE status IN ('queued','running','cancelling') ORDER BY created_at DESC").all();
+  const { results: models } = await env.DB.prepare(`SELECT COALESCE(model,'unknown') AS model, ${tot} FROM jobs WHERE created_at >= ? GROUP BY model ORDER BY tokens DESC`).bind(month).all();
+  const settings = (await getKV(env, "settings")) || {};
+  const plan = await getKV(env, "plan");
+  return json({ ok: true, today: t, week: w, month: m, all, days, live, models, settings, plan, month_start: month });
+}
+async function saveSettings(req, env) {
+  const b = await req.json().catch(() => ({}));
+  const num = x => (x === "" || x == null || isNaN(+x) || +x < 0) ? null : +x;
+  const v = { budget_usd: num(b.budget_usd), budget_tokens: num(b.budget_tokens), plan_name: b.plan_name ? String(b.plan_name).slice(0, 40) : null };
+  await env.DB.prepare("INSERT INTO kv (k,v,at) VALUES ('settings',?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v, at=excluded.at").bind(JSON.stringify(v), now()).run();
+  return json({ ok: true, settings: v });
 }
 async function jobResult(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -417,6 +455,8 @@ export default {
       // everything below needs the dashboard login (or the ingest key, for scripts)
       if (!(await isAuthed(req, env)) && !keyOk(req, env.INGEST_KEY)) return bad("login", 401);
       if (p === "/api/import" && m === "POST") return ingest(req, env, true);
+      if (p === "/api/usage" && m === "GET") return usage(env);
+      if (p === "/api/usage/settings" && m === "POST") return saveSettings(req, env);
       if (p === "/api/me") return json({ ok: true, repo: env.GITHUB_REPO, ready: { github: !!env.GITHUB_TOKEN, build: !!env.BUILD_KEY, ingest: !!env.INGEST_KEY } });
       if (p === "/api/leads" && m === "GET") return listLeads(url, env);
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);

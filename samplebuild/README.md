@@ -45,6 +45,13 @@ Make random keys with: `node -e "console.log(require('crypto').randomBytes(24).t
 - `POST /api/jobs` (dashboard login) — `{ "lead_id": "…", "prompt": "optional extra brief" }` or `{ "prompt": "…" }`
 - `GET /api/jobs/<id>/html` (dashboard login) — the finished index.html; add `?download=1` to save it
 
+## Claude usage panel
+- The runner counts tokens from Claude Code's stream (input, output, cache write, cache read) and reports them every
+  few seconds; the cost (API-equivalent, from Claude Code's result) arrives when a build ends.
+- Credits left: set a monthly USD and/or token budget in the dashboard (**Set budget**).
+- Plan limits (5-hour / weekly %) are read with the subscription token at the start and end of each build. This uses
+  an endpoint Claude Code itself uses, not a documented API, so the panel says so when it's unavailable.
+
 ## Local test
 ```
 npm install

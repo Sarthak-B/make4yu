@@ -39,7 +39,7 @@ const spec = await specRes.json();
 const { job, lead, brief } = spec;
 if (job.cancel_req || job.status === "cancelled" || job.status === "cancelling") { console.log("This build was cancelled before it started."); process.exit(0); }
 console.log("Building:", job.title);
-await post("running", { stage: "Starting Claude Code" });
+await post("running", { stage: "Starting Claude Code", plan: await planUsage() });
 
 mkdirSync(join(WORK, "out"), { recursive: true });
 
@@ -72,6 +72,28 @@ const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--pe
 if (process.env.CLAUDE_MODEL) args.push("--model", process.env.CLAUDE_MODEL);
 
 const log = [];
+// token usage for this build (cumulative). Each API call's usage is counted once (by message id).
+const U = { input: 0, output: 0, cache_write: 0, cache_read: 0, cost_usd: 0, turns: 0, model: null };
+const seenMsg = new Map();
+function addUsage(msg) {
+  const u = msg.usage; if (!u) return;
+  const prev = seenMsg.get(msg.id) || { i: 0, o: 0, w: 0, r: 0 };
+  const cur = { i: u.input_tokens || 0, o: u.output_tokens || 0, w: u.cache_creation_input_tokens || 0, r: u.cache_read_input_tokens || 0 };
+  U.input += cur.i - prev.i; U.output += cur.o - prev.o; U.cache_write += cur.w - prev.w; U.cache_read += cur.r - prev.r;
+  seenMsg.set(msg.id, cur); U.turns = seenMsg.size; if (msg.model) U.model = msg.model;
+}
+// Claude plan limits (subscription token only). Best effort: not a documented API, so failures are ignored.
+async function planUsage() {
+  const tok = process.env.CLAUDE_CODE_OAUTH_TOKEN;
+  if (!tok) return null;
+  try {
+    const r = await fetch("https://api.anthropic.com/api/oauth/usage", { headers: { authorization: "Bearer " + tok, "anthropic-beta": "oauth-2025-04-20", "user-agent": "samplebuild-runner" }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const pick = x => x && typeof x === "object" ? { utilization: x.utilization ?? null, resets_at: x.resets_at ?? null } : null;
+    return { five_hour: pick(d.five_hour), seven_day: pick(d.seven_day), seven_day_opus: pick(d.seven_day_opus) };
+  } catch { return null; }
+}
 let stage = "Reading the skill", lastPost = 0, turns = 0;
 const push = line => { log.push(line); if (log.length > 60) log.shift(); console.log(line); };
 function describeTool(t) {
@@ -101,7 +123,7 @@ const code = await new Promise(res => {
   const cp = spawn("claude", args, { cwd: process.cwd(), env: process.env, stdio: ["ignore", "pipe", "pipe"] });
   child = cp;
   // ask the dashboard every 15 s, so a cancel there stops the build even if GitHub's cancel is slow
-  const beat = setInterval(() => { if (Date.now() - lastPost > 12000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n") }); } }, 15000);
+  const beat = setInterval(() => { if (Date.now() - lastPost > 12000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n"), usage: U }); } }, 15000);
   cp.on("close", () => clearInterval(beat));
   let buf = "";
   cp.stdout.on("data", d => {
@@ -111,6 +133,7 @@ const code = await new Promise(res => {
       const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
       if (!line) continue;
       let ev; try { ev = JSON.parse(line); } catch { push(line.slice(0, 300)); continue; }
+      if (ev.type === "assistant" && ev.message) addUsage(ev.message);
       if (ev.type === "assistant" && ev.message && Array.isArray(ev.message.content)) {
         turns++;
         for (const c of ev.message.content) {
@@ -118,9 +141,12 @@ const code = await new Promise(res => {
           else if (c.type === "text" && c.text.trim()) push(c.text.trim().slice(0, 400));
         }
       } else if (ev.type === "result") {
+        if (ev.usage) { U.input = ev.usage.input_tokens ?? U.input; U.output = ev.usage.output_tokens ?? U.output; U.cache_write = ev.usage.cache_creation_input_tokens ?? U.cache_write; U.cache_read = ev.usage.cache_read_input_tokens ?? U.cache_read; }
+        if (ev.total_cost_usd) U.cost_usd = ev.total_cost_usd;
+        if (ev.num_turns) U.turns = ev.num_turns;
         push(`Finished: ${ev.subtype || ""} · ${ev.num_turns || turns} turns${ev.total_cost_usd ? " · $" + ev.total_cost_usd.toFixed(2) : ""}`);
       }
-      if (Date.now() - lastPost > 8000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n") }); }
+      if (Date.now() - lastPost > 8000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n"), usage: U }); }
     }
   });
   cp.stderr.on("data", d => push(String(d).trim().slice(0, 400)));
@@ -128,9 +154,10 @@ const code = await new Promise(res => {
 });
 
 child = null;
+await post(cancelled ? "running" : "running", { stage: cancelled ? "Stopped" : "Claude finished", usage: U, plan: await planUsage() });
 if (cancelled) { console.log("Build cancelled."); process.exit(0); }
 if (!existsSync(OUT)) {
-  await post("failed", { stage: "No index.html was produced", error: `Claude Code exited with code ${code} without writing out/index.html. Open the run log for details.`, log: log.join("\n") });
+  await post("failed", { usage: U, stage: "No index.html was produced", error: `Claude Code exited with code ${code} without writing out/index.html. Open the run log for details.`, log: log.join("\n") });
   process.exit(1);
 }
 const size = statSync(OUT).size;
@@ -142,5 +169,5 @@ if (!up.ok || !upj.ok) {
   await post("failed", { stage: "Upload failed", error: upj.error || "Upload failed with " + up.status, log: log.join("\n") });
   process.exit(1);
 }
-await post("done", { stage: "Sample ready", log: log.join("\n") });
+await post("done", { stage: "Sample ready", log: log.join("\n"), usage: U });
 console.log("Sample uploaded to the dashboard (not published anywhere).");
