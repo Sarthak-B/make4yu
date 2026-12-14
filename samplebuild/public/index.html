@@ -81,9 +81,37 @@ textarea:focus,input:focus,select:focus{border-color:var(--violet);box-shadow:0 
 /* filters + leads */
 .lhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 0;flex-wrap:wrap}
 .lhead h2{font-size:1.3rem}
-.filters{display:flex;gap:10px;padding:14px 20px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
-.filters{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr))}
-.filters input[type=search],.filters select{min-width:0;width:100%}
+.filters{display:flex;flex-wrap:wrap;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);align-items:center}
+.search{position:relative;flex:1 1 260px;min-width:0;display:block}
+.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--ink-3);pointer-events:none;transition:color .2s}
+.search input{padding-left:42px;height:46px}
+.search:focus-within svg{color:var(--violet-2)}
+.sr{position:absolute!important;width:1px!important;height:1px!important;opacity:0;pointer-events:none;overflow:hidden}
+.seg2{position:relative;display:inline-flex;gap:2px;padding:4px;border:1px solid var(--line-2);border-radius:14px;background:var(--bg-2);flex:none}
+.seg2 button{position:relative;z-index:1;display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 14px;border-radius:10px;font-size:.86rem;font-weight:600;color:var(--ink-3);transition:color .25s}
+.seg2 button:hover{color:var(--ink)}
+.seg2 button[aria-checked="true"]{color:var(--ink)}
+.seg2 .knob{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:10px;background:var(--raise);box-shadow:0 6px 18px -8px rgba(0,0,0,.5),inset 0 0 0 1px var(--line-2);transition:transform .45s var(--spring),width .45s var(--spring)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block}
+.dot.HOT{background:var(--hot)}.dot.WARM{background:var(--warm)}.dot.COLD{background:var(--cold)}
+.ddrow{display:flex;gap:10px;flex:1 1 auto;justify-content:flex-end;flex-wrap:wrap}
+.dd{position:relative}
+.dd-btn{display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 12px 0 14px;border:1px solid var(--line-2);border-radius:14px;background:var(--bg-2);font-size:.88rem;white-space:nowrap;transition:border-color .2s,background .2s,box-shadow .2s;width:100%;justify-content:space-between}
+.dd-btn:hover{border-color:var(--ink-3)}
+.dd-btn .k{color:var(--ink-3)}
+.dd-btn .v{font-weight:600;color:var(--ink)}
+.dd-btn .chev{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;background:var(--surface-2);color:var(--ink-2);transition:transform .35s var(--spring),background .2s}
+.dd.open .dd-btn{border-color:var(--violet);box-shadow:0 0 0 4px var(--vt)}
+.dd.open .chev{transform:rotate(180deg);background:var(--vt);color:var(--violet-2)}
+.dd.set .dd-btn{border-color:color-mix(in srgb,var(--violet) 55%,var(--line-2))}
+.dd-menu{position:fixed;z-index:300;min-width:200px;padding:6px;border-radius:16px;background:var(--raise);border:1px solid var(--line-2);box-shadow:0 24px 60px -20px rgba(0,0,0,.6);transform-origin:top;opacity:0;transform:translateY(-6px) scale(.97);pointer-events:none;transition:opacity .18s,transform .25s var(--spring);max-height:min(360px,60vh);overflow:auto}
+.dd.open .dd-menu{opacity:1;transform:none;pointer-events:auto}
+.dd-opt{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;padding:10px 12px;border-radius:10px;font-size:.9rem;text-align:left;color:var(--ink-2);transition:background .15s,color .15s}
+.dd-opt:hover,.dd-opt.act{background:var(--surface-2);color:var(--ink)}
+.dd-opt[aria-selected="true"]{color:var(--ink);font-weight:600}
+.dd-opt svg{opacity:0;color:var(--violet-2);transform:scale(.5);transition:all .25s var(--spring)}
+.dd-opt[aria-selected="true"] svg{opacity:1;transform:none}
+.dd.sm .dd-btn{height:38px;border-radius:11px}
 .leads{list-style:none;padding:0}
 .lead{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:14px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line);transition:background .15s;cursor:pointer}
 .lead:hover{background:var(--surface-2)}
@@ -276,7 +304,7 @@ dialog.closing::backdrop{animation:fadeout .28s ease forwards}
 @keyframes zoomin{from{opacity:0;transform:scale(.97)}}
 dialog.closing .prev{animation:zoomout .25s ease forwards}
 @keyframes zoomout{to{opacity:0;transform:scale(.98)}}
-.sheet .body>*{animation:rowin .5s var(--ease) both}
+.sheet .body>*{animation:rowin .5s var(--ease) backwards}
 .sheet .body>*:nth-child(2){animation-delay:.06s}.sheet .body>*:nth-child(3){animation-delay:.12s}.sheet .body>*:nth-child(4){animation-delay:.18s}.sheet .body>*:nth-child(5){animation-delay:.24s}
 .toast{transition:transform .5s var(--spring),opacity .3s}
 
@@ -301,7 +329,7 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 }
 
 @media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}.rail{position:static}.rail .card{max-height:none}}
-@media (max-width:1100px) and (min-width:641px){.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}.filters input[type=search]{grid-column:1/-1}}
+@media (max-width:1100px){.ddrow{justify-content:flex-start;flex:1 1 100%}}
 @media (max-width:640px){
   .wrap{width:calc(100% - 24px)}
   .top .wrap{height:60px;gap:10px}.brand small{display:none}
@@ -309,7 +337,7 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
   .lead{grid-template-columns:44px minmax(0,1fr);padding:14px}
   .score{width:44px;height:44px;border-radius:13px;font-size:1rem}
   .lact{grid-column:1/-1;justify-content:flex-start}
-  .filters{padding:12px 14px;grid-template-columns:1fr 1fr}.filters input[type=search]{grid-column:1/-1}.lhead{padding:16px 14px 0}.composer{padding:16px}
+  .filters{padding:12px 14px;gap:10px}.search{flex-basis:100%}.seg2{width:100%}.seg2 button{flex:1;justify-content:center;padding:0 6px}.ddrow{display:grid;grid-template-columns:1fr 1fr}.ddrow .dd:last-child{grid-column:1/-1}.lhead{padding:16px 14px 0}.composer{padding:16px}
   .kv{grid-template-columns:96px 1fr}
   .top .hide-m{display:none}
 }
@@ -383,11 +411,20 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
         <section class="card" data-in style="--d:3">
           <div class="lhead"><h2>Leads from LeadScout</h2><span class="pill" id="lastSync" style="color:var(--ink-3)"></span></div>
           <div class="filters">
-            <input type="search" id="q" autocomplete="off" placeholder="Search name, category, city…">
-            <select id="fLabel" autocomplete="off" aria-label="Lead temperature"><option value="">Any score</option><option>HOT</option><option>WARM</option><option>COLD</option></select>
-            <select id="fWeb" autocomplete="off" aria-label="Website"><option value="">Any website</option><option value="NO_WEBSITE">No website</option><option value="SOCIAL_ONLY">Social only</option><option value="BROKEN">Broken site</option><option value="HAS_WEBSITE">Has a website</option></select>
-            <select id="fStatus" autocomplete="off" aria-label="Status"><option value="">Any status</option><option value="NEW">New</option><option value="SAMPLING">Building sample</option><option value="SAMPLE_READY">Sample ready</option><option value="SENT">Sample sent</option><option value="REPLIED">Replied</option><option value="WON">Won</option><option value="LOST">Lost</option></select>
-            <select id="fSort" autocomplete="off" aria-label="Sort"><option value="score">Best leads first</option><option value="new">Newest first</option></select>
+            <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off" placeholder="Search name, category, city…" aria-label="Search leads"></label>
+            <div class="seg2" id="scoreSeg" role="radiogroup" aria-label="Lead score">
+              <span class="knob" aria-hidden="true"></span>
+              <button type="button" role="radio" aria-checked="true" data-v="">All</button>
+              <button type="button" role="radio" aria-checked="false" data-v="HOT"><i class="dot HOT"></i>Hot</button>
+              <button type="button" role="radio" aria-checked="false" data-v="WARM"><i class="dot WARM"></i>Warm</button>
+              <button type="button" role="radio" aria-checked="false" data-v="COLD"><i class="dot COLD"></i>Cold</button>
+            </div>
+            <select id="fLabel" class="sr" tabindex="-1" aria-hidden="true"><option value="">Any score</option><option>HOT</option><option>WARM</option><option>COLD</option></select>
+            <div class="ddrow">
+              <select id="fWeb" data-dd="Website" autocomplete="off"><option value="">Any</option><option value="NO_WEBSITE">No website</option><option value="SOCIAL_ONLY">Social only</option><option value="BROKEN">Broken site</option><option value="HAS_WEBSITE">Has a website</option></select>
+              <select id="fStatus" data-dd="Status" autocomplete="off"><option value="">Any</option><option value="NEW">New</option><option value="SAMPLING">Building sample</option><option value="SAMPLE_READY">Sample ready</option><option value="SENT">Sample sent</option><option value="REPLIED">Replied</option><option value="WON">Won</option><option value="LOST">Lost</option></select>
+              <select id="fSort" data-dd="Sort" autocomplete="off"><option value="score">Best leads first</option><option value="new">Newest first</option></select>
+            </div>
           </div>
           <ul class="leads" id="leads"></ul>
         </section>
@@ -458,6 +495,53 @@ $("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent
   document.body.classList.remove("ready");await start();requestAnimationFrame(()=>document.body.classList.add("ready"))};
 $("#logoutBtn").onclick=async()=>{await fetch("/api/logout");location.reload()};
 
+/* custom dropdowns (keep the real <select> for state) */
+const CHK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
+let DD_OPEN=null;
+function closeDD(){if(DD_OPEN){DD_OPEN.classList.remove("open");DD_OPEN.querySelector(".dd-btn").setAttribute("aria-expanded","false");DD_OPEN=null}}
+function enhanceSelect(sel,opts={}){
+  if(sel._dd)return sel._dd;
+  const label=sel.dataset.dd||"",wrap=document.createElement("div");wrap.className="dd"+(opts.small?" sm":"");
+  const id="dd"+Math.random().toString(36).slice(2,8);
+  wrap.innerHTML=`<button type="button" class="dd-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="${id}">${label?`<span class="k">${esc(label)}</span>`:""}<span class="v"></span><span class="chev"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></button><div class="dd-menu" role="listbox" id="${id}"></div>`;
+  sel.classList.add("sr");sel.tabIndex=-1;sel.setAttribute("aria-hidden","true");sel.after(wrap);sel._dd=wrap;
+  const btn=wrap.querySelector(".dd-btn"),menu=wrap.querySelector(".dd-menu"),val=wrap.querySelector(".v");
+  let act=0;
+  const opts_=()=>[...sel.options];
+  function paint(){
+    const o=sel.options[sel.selectedIndex];val.textContent=o?o.text:"";
+    wrap.classList.toggle("set",!!label&&sel.selectedIndex>0);
+    menu.innerHTML=opts_().map((o,i)=>`<button type="button" class="dd-opt${i===act?" act":""}" role="option" data-i="${i}" aria-selected="${i===sel.selectedIndex}"><span>${esc(o.text)}</span>${CHK}</button>`).join("");
+  }
+  function place(){const r=btn.getBoundingClientRect(),w=Math.max(r.width,200),left=Math.min(r.left,innerWidth-w-10);menu.style.minWidth=w+"px";menu.style.left=Math.max(10,left)+"px";
+    const below=innerHeight-r.bottom;if(below<240&&r.top>below){menu.style.top="";menu.style.bottom=(innerHeight-r.top+8)+"px";menu.style.transformOrigin="bottom"}else{menu.style.bottom="";menu.style.top=(r.bottom+8)+"px";menu.style.transformOrigin="top"}}
+  function open(){if(DD_OPEN&&DD_OPEN!==wrap)closeDD();act=sel.selectedIndex;paint();place();wrap.classList.add("open");btn.setAttribute("aria-expanded","true");DD_OPEN=wrap}
+  function choose(i){if(i!==sel.selectedIndex){sel.selectedIndex=i;sel.dispatchEvent(new Event("change",{bubbles:true}))}paint();closeDD();btn.focus()}
+  btn.addEventListener("click",e=>{e.stopPropagation();wrap.classList.contains("open")?closeDD():open()});
+  menu.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest(".dd-opt");if(b)choose(+b.dataset.i)});
+  menu.addEventListener("mousemove",e=>{const b=e.target.closest(".dd-opt");if(b&&+b.dataset.i!==act){act=+b.dataset.i;menu.querySelectorAll(".dd-opt").forEach((x,i)=>x.classList.toggle("act",i===act))}});
+  wrap.addEventListener("keydown",e=>{
+    const n=sel.options.length,isOpen=wrap.classList.contains("open");
+    if(["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();if(!isOpen){open();return}act=(act+(e.key==="ArrowDown"?1:-1)+n)%n;paint()}
+    else if((e.key==="Enter"||e.key===" ")&&isOpen){e.preventDefault();choose(act)}
+    else if(e.key==="Escape"&&isOpen){e.preventDefault();e.stopPropagation();closeDD();btn.focus()}
+    else if(e.key==="Tab")closeDD();
+  });
+  sel.addEventListener("change",paint);paint();
+  wrap.refresh=paint;return wrap;
+}
+document.addEventListener("click",closeDD);
+addEventListener("resize",closeDD);
+document.addEventListener("scroll",e=>{if(DD_OPEN&&!DD_OPEN.contains(e.target))closeDD()},true);
+$$("select[data-dd]").forEach(s=>enhanceSelect(s));
+/* score segmented control */
+const seg=$("#scoreSeg"),knob=seg.querySelector(".knob");
+function moveKnob(){const b=seg.querySelector('[aria-checked="true"]');if(!b)return;knob.style.width=b.offsetWidth+"px";knob.style.transform=`translateX(${b.offsetLeft}px)`}
+seg.addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-checked",x===b));moveKnob();const f=$("#fLabel");f.value=b.dataset.v;f.dispatchEvent(new Event("change"))});
+seg.addEventListener("keydown",e=>{if(!["ArrowLeft","ArrowRight"].includes(e.key))return;const bs=[...seg.querySelectorAll("button")],i=bs.findIndex(x=>x.getAttribute("aria-checked")==="true"),n=bs[(i+(e.key==="ArrowRight"?1:-1)+bs.length)%bs.length];n.click();n.focus()});
+addEventListener("resize",moveKnob);
+function resetFilters(){["#q","#fLabel","#fWeb","#fStatus"].forEach(s=>$(s).value="");$("#fSort").value="score";seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-checked",x.dataset.v===""));$$("select[data-dd]").forEach(s=>s._dd&&s._dd.refresh());requestAnimationFrame(moveKnob)}
+
 /* leads */
 const fx=()=>new URLSearchParams({q:$("#q").value.trim(),label:$("#fLabel").value,web:$("#fWeb").value,status:$("#fStatus").value,sort:$("#fSort").value});
 async function loadLeads(){
@@ -520,12 +604,12 @@ function openLead(id){
       ${l.rating?`<dt>Google</dt><dd>★ ${l.rating} from ${l.review_count||0} reviews</dd>`:""}
       ${l.website_url?`<dt>Website</dt><dd><a href="${esc(l.website_url)}" target="_blank" rel="noopener">${esc(l.website_url)}</a></dd>`:""}
       ${l.maps_url?`<dt>Maps</dt><dd><a href="${esc(l.maps_url)}" target="_blank" rel="noopener">Open in Google Maps ↗</a></dd>`:""}
-      <dt>Status</dt><dd><select id="leadStatus" style="padding:8px 12px">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===l.status?" selected":""}>${v}</option>`).join("")}</select></dd>
+      <dt>Status</dt><dd><select id="leadStatus">${Object.entries(STATUS).map(([k,v])=>`<option value="${k}"${k===l.status?" selected":""}>${v}</option>`).join("")}</select></dd>
     </dl>
     ${a.suggestedPitchAngle?`<div class="sec"><h4>Pitch angle</h4><p style="color:var(--ink-2);font-size:.92rem">${esc(a.suggestedPitchAngle)}</p></div>`:""}
     ${a.weaknesses&&a.weaknesses.length?`<div class="sec"><h4>Problems with their site</h4><ul>${a.weaknesses.slice(0,6).map(w=>`<li>${esc(w)}</li>`).join("")}</ul></div>`:""}
     ${x.openingHours&&x.openingHours.length?`<div class="sec"><h4>Hours</h4><ul>${x.openingHours.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></div>`:""}
-    ${jobs.length?`<div class="sec"><h4>Samples for this lead</h4>${jobs.map(jobHtml).join("")}</div>`:""}
+    ${jobs.length?`<div class="sec"><h4>Samples for this lead</h4><ul class="jobs" style="padding:0;list-style:none">${jobs.map(jobHtml).join("")}</ul></div>`:""}
   </div>
   <footer>
     <textarea id="leadPrompt" placeholder="Anything specific for this sample? e.g. Use a calm blue theme, highlight implants and Sunday hours. (optional)" style="min-height:76px"></textarea>
@@ -534,6 +618,7 @@ function openLead(id){
   const d=$("#leadDlg");d.showModal();
   d.querySelector("[data-close]").onclick=()=>closeDlg(d);
   $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&closeDlg(d));
+  enhanceSelect($("#leadStatus"),{small:true});
   $("#leadStatus").onchange=async e=>{await api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:e.target.value}});toast("Status updated");loadLeads()};
   wireJobBtns(d.querySelector(".body"));
 }
@@ -639,7 +724,7 @@ async function start(){
   $("#login").classList.add("hide");$("#app").classList.remove("hide");
   const miss=Object.entries(me.ready).filter(([,v])=>!v).map(([k])=>({github:"GITHUB_TOKEN",build:"BUILD_KEY",ingest:"INGEST_KEY"}[k]));
   if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
-  ["#q","#fLabel","#fWeb","#fStatus"].forEach(s=>$(s).value="");$("#fSort").value="score";
+  resetFilters();setTimeout(moveKnob,400);document.fonts&&document.fonts.ready.then(moveKnob);
   skeleton();finishIntro();
   await loadJobs();await loadLeads();
   clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
