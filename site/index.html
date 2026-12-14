@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="preload" as="image" href="work/thumbs/restaurant.jpg" fetchpriority="high">
+<link rel="preload" as="image" href="work/thumbs/52alive.jpg" fetchpriority="high">
 <title>make4yu (Make For You) — Website design for small businesses in India</title>
 <meta name="description" content="Need a website for your business? make4yu (make for you) designs and builds websites, landing pages and online stores for small businesses, shops, cafés, creators and students across India. Two free samples before you pay, live in about a week.">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -1928,12 +1928,10 @@ function initSite(){
 }
 
 const HERO=[
-  {slug:"restaurant",name:"Ambara",kind:"Restaurant",url:"make4yu.site/ambara"},
-  {slug:"headphone",name:"AURIX Nocturne",kind:"Product launch",url:"make4yu.site/aurix"},
-  {slug:"beauty",name:"Glasshouse",kind:"Beauty studio",url:"make4yu.site/glasshouse"},
-  {slug:"clothing",name:"AAVYA",kind:"Saree label",url:"make4yu.site/aavya"},
-  {slug:"real-estate",name:"Aldermoor Estates",kind:"Real estate",url:"make4yu.site/aldermoor"},
-  {slug:"finance",name:"Suvarna Wealth",kind:"Financial planner",url:"make4yu.site/suvarna"}
+  {slug:"52alive",name:"52 Alive",kind:"Live client · Streetwear",url:"52alive.make4yu.com",href:"https://52alive.make4yu.com/",img:"work/thumbs/52alive.jpg",m:"work/thumbs/52alive-m.jpg"},
+  {slug:"tailwag",name:"Tailwag",kind:"Vet & pet clinic",url:"vet-care-pet-clinic.make4yu.com",href:"https://vet-care-pet-clinic.make4yu.com/",img:"work/thumbs/tailwag.jpg",m:"work/thumbs/tailwag-m.jpg"},
+  {slug:"nirvaana",name:"Nirvaana Nook",kind:"Interior designer",url:"nirvaana-nook.make4yu.com",href:"https://nirvaana-nook.make4yu.com/",img:"work/thumbs/nirvaana.jpg",m:"work/thumbs/nirvaana-m.jpg"},
+  {slug:"hush",name:"Hush",kind:"Pain-free dentist",url:"pain-free-dental.make4yu.com",href:"https://pain-free-dental.make4yu.com/",img:"work/thumbs/hush.jpg",m:"work/thumbs/hush-m.jpg"}
 ];
 const MOBILE={"restaurant": "work/thumbs/restaurant-m.jpg", "headphone": "work/thumbs/headphone-m.jpg", "beauty": "work/thumbs/beauty-m.jpg", "clothing": "work/thumbs/clothing-m.jpg", "real-estate": "work/thumbs/real-estate-m.jpg", "finance": "work/thumbs/finance-m.jpg"};
 function buildLoop(){
@@ -1945,14 +1943,14 @@ function buildLoop(){
   const wait=ms=>new Promise(r=>setTimeout(r,ms));
   const glide=(el,box,ms)=>{const d=Math.max(0,el.getBoundingClientRect().height-box.clientHeight)*.75; el.style.transition=`transform ${ms}ms cubic-bezier(.45,.05,.35,1)`; el.style.transform=`translateY(${-d}px)`;};
   let i=0, cur=HERO[0];
-  canvas.addEventListener("click",()=>{ window.open("work/"+cur.slug+".html","_blank","noopener"); });
+  canvas.addEventListener("click",()=>{ window.open(cur.href||("work/"+cur.slug+".html"),"_blank","noopener"); });
   const play=async()=>{
     const k=i%HERO.length; cur=HERO[k]; i++;
     dots.forEach((d,j)=>d.classList.toggle("on",j===k));
     canvas.className="canvas"; stage.classList.remove("phone-on");
     [img,pimg].forEach(e=>{e.style.transition="none";e.style.transform="translateY(0)";});
-    img.src=THUMBS[cur.slug]; img.alt="Preview of the "+cur.name+" website"; pimg.src=MOBILE[cur.slug];
-    { const nx=HERO[i%HERO.length]; [THUMBS[nx.slug],MOBILE[nx.slug]].forEach(u=>{ if(u){ const im=new Image(); im.src=u; } }); }
+    img.src=cur.img||THUMBS[cur.slug]; img.alt="Preview of the "+cur.name+" website"; pimg.src=cur.m||MOBILE[cur.slug];
+    { const nx=HERO[i%HERO.length]; [nx.img||THUMBS[nx.slug],nx.m||MOBILE[nx.slug]].forEach(u=>{ if(u){ const im=new Image(); im.src=u; } }); }
     url.textContent=cur.url; cap.textContent=cur.name+" · "+cur.kind;
     if(!img.complete) await new Promise(r=>{img.onload=img.onerror=r; setTimeout(r,2500);});
     canvas.classList.add("show-shot"); stage.classList.add("phone-on");
