@@ -46,7 +46,8 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
   "ALTER TABLE jobs ADD COLUMN skill_id TEXT", "ALTER TABLE jobs ADD COLUMN skill_name TEXT",
   `CREATE TABLE IF NOT EXISTS access (id TEXT PRIMARY KEY, name TEXT, note TEXT, status TEXT, quota INTEGER DEFAULT 0, used INTEGER DEFAULT 0,
     ua TEXT, ip TEXT, requested_at TEXT, decided_at TEXT, updated_at TEXT)`,
-  "ALTER TABLE jobs ADD COLUMN device_id TEXT", "ALTER TABLE jobs ADD COLUMN by_name TEXT"];
+  "ALTER TABLE jobs ADD COLUMN device_id TEXT", "ALTER TABLE jobs ADD COLUMN by_name TEXT",
+  "ALTER TABLE access ADD COLUMN claude_ids TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -149,8 +150,9 @@ const accLeft = a => a && a.status === "approved" ? Math.max(0, (a.quota || 0) -
 async function accessMe(req, env) {
   let id = await deviceOf(req, env), set = null;
   if (!id) { id = "dv_" + rid(14); set = await deviceCookie(env, id); }
-  const a = await env.DB.prepare("SELECT name, status, quota, used, requested_at FROM access WHERE id=?").bind(id).first();
-  const body = { ok: true, status: a ? a.status : "none", name: a?.name || null, quota: a?.quota || 0, used: a?.used || 0, left: accLeft(a), requested_at: a?.requested_at || null };
+  const a = await env.DB.prepare("SELECT name, status, quota, used, requested_at, claude_ids FROM access WHERE id=?").bind(id).first();
+  const body = { ok: true, status: a ? a.status : "none", name: a?.name || null, quota: a?.quota || 0, used: a?.used || 0, left: accLeft(a), requested_at: a?.requested_at || null,
+    claude_ids: a && a.claude_ids ? JSON.parse(a.claude_ids) : null }; // null = every Claude
   return new Response(JSON.stringify(body), { headers: set ? { ...JSON_H, "set-cookie": set } : JSON_H });
 }
 async function accessRequest(req, env) {
@@ -173,11 +175,11 @@ async function accessRequest(req, env) {
 async function accessAdmin(req, env, path, method) {
   if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403);
   if (path === "/api/access" && method === "GET") {
-    const { results } = await env.DB.prepare(`SELECT a.id, a.name, a.note, a.status, a.quota, a.used, a.ua, a.ip, a.requested_at, a.decided_at,
+    const { results } = await env.DB.prepare(`SELECT a.id, a.name, a.note, a.status, a.quota, a.used, a.ua, a.ip, a.requested_at, a.decided_at, a.claude_ids,
         (SELECT COUNT(*) FROM jobs j WHERE j.device_id=a.id AND j.status IN ('queued','running','cancelling')) AS running
       FROM access a WHERE a.status IN ('pending','approved') OR a.updated_at >= ? ORDER BY CASE a.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, a.updated_at DESC LIMIT 40`)
       .bind(new Date(Date.now() - 7 * 864e5).toISOString()).all();
-    return json({ ok: true, access: results });
+    return json({ ok: true, access: results.map(r => ({ ...r, claude_ids: r.claude_ids ? JSON.parse(r.claude_ids) : null })) });
   }
   const mm = path.match(/^\/api\/access\/(dv_\w+)$/);
   if (mm && method === "POST") {
@@ -185,7 +187,16 @@ async function accessAdmin(req, env, path, method) {
     if (b.action === "approve") {
       const q = Math.max(1, Math.min(50, Math.floor(+b.quota || 0)));
       if (!q) return bad("How many builds?");
-      await env.DB.prepare("UPDATE access SET status='approved', quota=?, used=0, decided_at=?, updated_at=? WHERE id=?").bind(q, t, t, mm[1]).run();
+      // which Claudes this device may use (null/empty list from "all" = every Claude)
+      let ids = null;
+      if (Array.isArray(b.claude_ids)) {
+        const { results: cl } = await env.DB.prepare("SELECT id FROM claudes").all();
+        const valid = new Set(cl.map(c => c.id));
+        ids = [...new Set(b.claude_ids.map(String))].filter(x => valid.has(x));
+        if (!ids.length) return bad("Pick at least one Claude they can use");
+        if (ids.length === valid.size) ids = null;
+      }
+      await env.DB.prepare("UPDATE access SET status='approved', quota=?, used=0, claude_ids=?, decided_at=?, updated_at=? WHERE id=?").bind(q, ids ? JSON.stringify(ids) : null, t, t, mm[1]).run();
     } else if (b.action === "deny") await env.DB.prepare("UPDATE access SET status='denied', decided_at=?, updated_at=? WHERE id=?").bind(t, t, mm[1]).run();
     else if (b.action === "revoke") await env.DB.prepare("UPDATE access SET status='revoked', decided_at=?, updated_at=? WHERE id=?").bind(t, t, mm[1]).run();
     else return bad("Unknown action");
@@ -716,8 +727,8 @@ async function createJob(req, env) {
   const deviceId = await deviceOf(req, env);
   let viaDevice = null;
   if (!pc && deviceId) { // no passcode: an admin-approved device with builds left can start one
-    const a = await env.DB.prepare("SELECT name, status, quota, used FROM access WHERE id=?").bind(deviceId).first();
-    if (accLeft(a) > 0) viaDevice = a;
+    const a = await env.DB.prepare("SELECT name, status, quota, used, claude_ids FROM access WHERE id=?").bind(deviceId).first();
+    if (accLeft(a) > 0) viaDevice = { ...a, claude_ids: a.claude_ids ? JSON.parse(a.claude_ids) : null };
     else if (a && a.status === "pending") return json({ ok: false, code: "pending", error: "Your request is waiting for the admin. Or enter the build passcode." }, 403);
     else if (a && (a.status === "used" || (a.status === "approved" && !accLeft(a)))) return json({ ok: false, code: "used", error: "This device used all the builds it was allowed. Request access again." }, 403);
   }
@@ -740,6 +751,12 @@ async function createJob(req, env) {
     claude = body.claude_id ? await env.DB.prepare("SELECT id, name, model, effort, models FROM claudes WHERE id=?").bind(body.claude_id).first()
       : await env.DB.prepare("SELECT id, name, model, effort, models FROM claudes ORDER BY sort, created_at LIMIT 1").first();
     if (!claude) return json({ ok: false, code: "claude", error: "That Claude was removed. Pick another one." }, 400);
+  }
+  if (viaDevice && viaDevice.claude_ids) {
+    if (!claude || !viaDevice.claude_ids.includes(claude.id)) {
+      const { results: names } = await env.DB.prepare(`SELECT name FROM claudes WHERE id IN (${viaDevice.claude_ids.map(() => "?").join(",")})`).bind(...viaDevice.claude_ids).all();
+      return json({ ok: false, code: "claude_locked", error: `Your access is for ${names.map(n => n.name).join(" or ") || "another Claude"} only. Pick that one.` }, 403);
+    }
   }
   const reqModel = (body.model !== undefined ? body.model : claude?.model) || null, reqEffort = (body.effort !== undefined ? body.effort : claude?.effort) || null;
   if (reqModel && !MODELS.some(m => m.id === reqModel)) return bad("Unknown model");

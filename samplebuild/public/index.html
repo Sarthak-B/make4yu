@@ -536,6 +536,13 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 .accq input{width:72px;padding:7px 10px;border-radius:10px;text-align:center;font-weight:700}
 .accq small{color:var(--ink-2);font-size:.75rem}
 .crow2.pend{border-color:color-mix(in srgb,var(--violet) 55%,var(--line));box-shadow:0 0 0 3px var(--vt)}
+.cbtn.locked{opacity:.42;cursor:not-allowed}
+.cbtn.locked:hover{color:var(--ink-2)}
+.ctog{display:flex;gap:6px;flex-wrap:wrap}
+.ctog button{padding:6px 11px;border-radius:10px;border:1px solid var(--line-2);font-size:.78rem;font-weight:600;color:var(--ink-2);display:inline-flex;gap:6px;align-items:center;transition:all .2s}
+.ctog button[aria-pressed="true"]{background:var(--vt);border-color:var(--violet);color:var(--ink)}
+.ctog button[aria-pressed="true"]::before{content:"✓";color:var(--violet-2);font-weight:800}
+.ctog button[aria-pressed="false"]::before{content:"🔒";font-size:.7rem;filter:grayscale(1);opacity:.7}
 /* passcode + admin */
 .pc{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 32px));height:max-content;background:var(--surface);border:1px solid var(--line-2);border-radius:22px;padding:26px;display:grid;gap:14px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:pcIn .4s var(--spring,cubic-bezier(.3,1.4,.5,1))}
 .pc .lockico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--vt);color:var(--violet-2)}
@@ -1021,7 +1028,7 @@ async function makeSample(leadId,prompt,btn){
       const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined,skill_id:ADMIN&&ADMIN.admin?SKILL_PICK:undefined}});
       if(!r.ok&&r.code==="skill"){await loadSkills();return{retry:r.error}}
       if(!r.ok&&r.code==="claude"){await loadClaudes();return{retry:r.error}}
-      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="pending"||r.code==="used")return{retry:r.error};if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
+      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="pending"||r.code==="used"||r.code==="claude_locked"){await loadDev();return{retry:r.error}}if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
       toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
     }catch(e){if(e.message!=="login")toast(e.message);return{done:false}}
     finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
@@ -1029,7 +1036,7 @@ async function makeSample(leadId,prompt,btn){
 }
 /* passcode prompt: resolves true when the build started */
 let DEV={status:"none",left:0};
-async function loadDev(){const r=await api("/api/access/me").catch(()=>null);if(r&&r.ok)DEV=r;return DEV}
+async function loadDev(){const r=await api("/api/access/me").catch(()=>null);if(r&&r.ok){DEV=r;if(CLAUDES.length)paintPickers()}return DEV}
 const uaNice=ua=>{ua=String(ua||"");const b=/Edg\//.test(ua)?"Edge":/OPR\//.test(ua)?"Opera":/Chrome\//.test(ua)?"Chrome":/Firefox\//.test(ua)?"Firefox":/Safari\//.test(ua)?"Safari":"Browser";
   const o=/iPhone/.test(ua)?"iPhone":/iPad/.test(ua)?"iPad":/Android/.test(ua)?"Android":/Mac OS X/.test(ua)?"Mac":/Windows/.test(ua)?"Windows":/Linux/.test(ua)?"Linux":"";return b+(o?" on "+o:"")};
 let DEV_POLL=null;
@@ -1037,7 +1044,7 @@ function paintAccess(){
   const ok=$("#passOk"),inp=$("#passIn"),acc=$("#passAcc"),sub=$("#passSub");
   const approved=DEV.status==="approved"&&DEV.left>0;
   ok.hidden=!approved;inp.hidden=approved;
-  if(approved){ok.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><div><b>This device is approved${DEV.name?" for "+esc(DEV.name):""}</b><span>${DEV.left} of ${DEV.quota} build${DEV.quota==1?"":"s"} left. After that, request access again.</span></div>`;acc.innerHTML="";return}
+  if(approved){ok.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><div><b>This device is approved${DEV.name?" for "+esc(DEV.name):""}</b><span>${DEV.left} of ${DEV.quota} build${DEV.quota==1?"":"s"} left${DEV.claude_ids?` on ${esc(CLAUDES.filter(c=>DEV.claude_ids.includes(c.id)).map(c=>c.name).join(" or "))} only`:""}. After that, request access again.</span></div>`;acc.innerHTML="";return}
   if(DEV.status==="pending"){acc.innerHTML=`<div class="waitbox"><span class="spin"></span><div><b>Request sent${DEV.name?" as "+esc(DEV.name):""}</b><span>Waiting for the admin to approve this device. This window updates by itself.</span></div></div>`;return}
   const again=DEV.status==="used"||DEV.status==="revoked"||DEV.status==="denied"||(DEV.status==="approved"&&!DEV.left);
   acc.innerHTML=`<div class="accrow">${again?`<span>${DEV.status==="denied"?"Your last request was declined.":DEV.status==="revoked"?"The admin removed this device's access.":"This device used all its approved builds."}</span>`:"<span>No passcode?</span>"}<button type="button" class="linkbtn" id="accOpen">Request access${again?" again":""}</button></div>`;
@@ -1170,11 +1177,15 @@ addEventListener("scroll",()=>closeMM(),{passive:true});addEventListener("resize
 function placeKnob(seg,instant){const k=seg.querySelector(".knob"),b=seg.querySelector('[aria-checked="true"]');if(!k||!b)return;
   if(instant)seg.classList.add("noanim");k.style.width=b.offsetWidth+"px";k.style.transform=`translateX(${b.offsetLeft}px)`;
   if(instant)requestAnimationFrame(()=>requestAnimationFrame(()=>seg.classList.remove("noanim")))}
+const lockedFor=c=>!!(DEV&&DEV.status==="approved"&&DEV.left>0&&DEV.claude_ids&&!DEV.claude_ids.includes(c.id)&&!(ADMIN&&ADMIN.admin));
+function fixChoice(){const c=CLAUDES.find(x=>x.id===CHOSEN);if(c&&!lockedFor(c))return;const ok=CLAUDES.find(x=>!lockedFor(x));if(ok)CHOSEN=ok.id}
 function paintPickers(){
+  fixChoice();
   [["#cpick","#cpickWrap"],["#passSeg","#passPick"]].forEach(([sel,wrap])=>{const el=$(sel),w=$(wrap);if(!el)return;
     if(!CLAUDES.length){w.hidden=true;el.innerHTML="";return}
     w.hidden=false;
-    el.innerHTML=`<span class="knob" aria-hidden="true"></span>`+CLAUDES.map(c=>`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" tabindex="${c.id===CHOSEN?0:-1}" data-cl="${esc(c.id)}" title="${esc(c.name)} · ${c.busy?"building now":"free"} · ${fmtTok(c.tok_today)} tokens today${pctLeft(c.plan&&c.plan.five_hour)!=null?" · 5-hour "+pctLeft(c.plan.five_hour)+"% left":""}">
+    el.innerHTML=`<span class="knob" aria-hidden="true"></span>`+CLAUDES.map(c=>lockedFor(c)?`<button type="button" class="cbtn locked" role="radio" aria-checked="false" aria-disabled="true" tabindex="-1" data-cl="${esc(c.id)}" data-locked title="${esc(c.name)} is not part of your access">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>${esc(c.name)}</button>`:`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" tabindex="${c.id===CHOSEN?0:-1}" data-cl="${esc(c.id)}" title="${esc(c.name)} · ${c.busy?"building now":"free"} · ${fmtTok(c.tok_today)} tokens today${pctLeft(c.plan&&c.plan.five_hour)!=null?" · 5-hour "+pctLeft(c.plan.five_hour)+"% left":""}">
       <i class="dot${c.busy?" busy":dotCls(c)}" aria-hidden="true"></i>${esc(c.name)}</button>`).join("");
     requestAnimationFrame(()=>placeKnob(el,true));
   });
@@ -1183,9 +1194,9 @@ function paintPickers(){
 function dotCls(c){const p=pctLeft(c.plan&&c.plan.five_hour),w=pctLeft(c.plan&&c.plan.seven_day),m=Math.min(p??100,w??100);return m<=5?" out":m<=25?" low":""}
 function choose(id){CHOSEN=id;S.set("sb-claude",id);
   $$(".cseg").forEach(seg=>{seg.querySelectorAll(".cbtn").forEach(b=>{const on=b.dataset.cl===id;b.setAttribute("aria-checked",on);b.tabIndex=on?0:-1});placeKnob(seg)});paintMenus()}
-document.addEventListener("click",e=>{const b=e.target.closest(".cbtn[data-cl]");if(b)choose(b.dataset.cl)});
+document.addEventListener("click",e=>{const b=e.target.closest(".cbtn[data-cl]");if(!b)return;if(b.dataset.locked!==undefined){toast(`${b.textContent.trim()} is locked. Your access is for ${CLAUDES.filter(c=>!lockedFor(c)).map(c=>c.name).join(" or ")} only.`);return}choose(b.dataset.cl)});
 document.addEventListener("keydown",e=>{const b=e.target.closest&&e.target.closest(".cbtn[data-cl]");if(!b||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();
-  const all=[...b.parentNode.querySelectorAll(".cbtn")],i=all.indexOf(b),n=all[(i+(e.key==="ArrowRight"?1:-1)+all.length)%all.length];choose(n.dataset.cl);n.focus()});
+  const all=[...b.parentNode.querySelectorAll(".cbtn:not(.locked)")],i=all.indexOf(b),n=all[(i+(e.key==="ArrowRight"?1:-1)+all.length)%all.length];choose(n.dataset.cl);n.focus()});
 addEventListener("resize",()=>$$(".cseg").forEach(s=>placeKnob(s,true)));
 const ORIGIN=location.origin;
 function termCmd(code,os){
@@ -1346,24 +1357,30 @@ async function loadAccess(){
   const box=$("#accBox");if(!box||!$("#adminDlg").open)return;
   const r=await api("/api/access").catch(()=>null);if(!r||!r.ok)return;
   const sig=JSON.stringify(r.access);if(sig===ACC_SIG)return;
-  if(box.contains(document.activeElement)&&document.activeElement.matches("input"))return; // don't redraw while typing a number
+  if(box.contains(document.activeElement)&&document.activeElement.matches("input,[data-tc]"))return; // don't redraw while choosing
   ACC_SIG=sig;const list=r.access;
   const pend=list.filter(a=>a.status==="pending"),appr=list.filter(a=>a.status==="approved"),rest=list.filter(a=>!["pending","approved"].includes(a.status));
   box.innerHTML=(pend.length?pend.map(a=>`<div class="crow2 pend" data-acc="${esc(a.id)}"><span class="cav">${esc((a.name||"?")[0].toUpperCase())}</span>
       <div><b>${esc(a.name)}</b> wants to make samples<div class="meta">${esc(uaNice(a.ua))} · asked ${ago(a.requested_at)}${a.note?` · “${esc(a.note)}”`:""}</div>
+        ${CLAUDES.length?`<div style="margin-top:10px;display:grid;gap:6px"><small style="color:var(--ink-2);font-size:.75rem">Claudes they can use</small><div class="ctog" data-ctog>${CLAUDES.map(c=>`<button type="button" aria-pressed="true" data-tc="${esc(c.id)}">${esc(c.name)}</button>`).join("")}</div></div>`:""}
         <div class="accq" style="margin-top:10px"><small>Builds allowed</small><input type="number" min="1" max="50" value="2" data-q aria-label="How many builds">
         <button type="button" class="btn btn-v btn-s" data-acc-ok>Approve</button><button type="button" class="btn btn-x btn-s" data-acc-no>Decline</button></div>
-        <div class="meta" style="margin-top:6px">They can run that many builds (at the same time if they like). Then this device locks again until they ask again.</div></div></div>`).join("")
+        <div class="meta" style="margin-top:6px">They can run that many builds (at the same time if they like) on the Claudes you tick; the others show locked for them. Then this device locks again until they ask again.</div></div></div>`).join("")
       :`<p class="hint">No one is waiting. When someone taps <b>Request access</b> in the passcode window, they show up here.</p>`)+
     (appr.length?`<p class="hint" style="margin-top:14px"><b>Approved devices</b></p>`+appr.map(a=>`<div class="crow2" data-acc="${esc(a.id)}"><span class="cav">${esc((a.name||"?")[0].toUpperCase())}</span>
-      <div><b>${esc(a.name)}</b><div class="meta">${esc(uaNice(a.ua))} · ${a.used} of ${a.quota} builds used${a.running?` · <b style="color:var(--violet-2)">${a.running} running</b>`:""} · approved ${ago(a.decided_at)}</div>
+      <div><b>${esc(a.name)}</b><div class="meta">${esc(uaNice(a.ua))} · ${a.used} of ${a.quota} builds used · ${a.claude_ids?esc(CLAUDES.filter(c=>a.claude_ids.includes(c.id)).map(c=>c.name).join(", ")||"no Claude")+" only":"any Claude"}${a.running?` · <b style="color:var(--violet-2)">${a.running} running</b>`:""} · approved ${ago(a.decided_at)}</div>
         <div class="accq" style="margin-top:8px"><button type="button" class="btn btn-g btn-s" data-acc-more>+2 builds</button><button type="button" class="btn btn-x btn-s" data-acc-rev>Remove access</button></div></div></div>`).join(""):"")+
     (rest.length?`<p class="hint" style="margin-top:14px">Recent: ${rest.slice(0,6).map(a=>`${esc(a.name)} (${a.status==="used"?"used all builds":a.status})`).join(", ")}</p>`:"");
   box.querySelectorAll("[data-acc]").forEach(row=>{const id=row.dataset.acc,a=list.find(x=>x.id===id);
     const act=async(body,msg)=>{const r=await api("/api/access/"+id,{method:"POST",body});if(r.ok){toast(msg);ACC_SIG="";loadAccess();pollPending()}else toast(r.error||"Could not save")};
-    const ok=row.querySelector("[data-acc-ok]");if(ok)ok.onclick=()=>{const q=Math.max(1,Math.min(50,+row.querySelector("[data-q]").value||2));act({action:"approve",quota:q},`${a.name} can make ${q} sample${q==1?"":"s"}`)};
+    row.querySelectorAll("[data-tc]").forEach(t=>t.onclick=()=>t.setAttribute("aria-pressed",t.getAttribute("aria-pressed")!=="true"));
+    const ok=row.querySelector("[data-acc-ok]");if(ok)ok.onclick=()=>{const q=Math.max(1,Math.min(50,+row.querySelector("[data-q]").value||2));
+      const tg=row.querySelector("[data-ctog]"),ids=tg?[...tg.querySelectorAll('[aria-pressed="true"]')].map(t=>t.dataset.tc):null;
+      if(tg&&!ids.length){toast("Tick at least one Claude they can use");return}
+      const names=ids&&ids.length<CLAUDES.length?" on "+CLAUDES.filter(c=>ids.includes(c.id)).map(c=>c.name).join(" or "):"";
+      act({action:"approve",quota:q,claude_ids:ids||undefined},`${a.name} can make ${q} sample${q==1?"":"s"}${names}`)};
     const no=row.querySelector("[data-acc-no]");if(no)no.onclick=()=>act({action:"deny"},"Declined");
-    const more=row.querySelector("[data-acc-more]");if(more)more.onclick=()=>act({action:"approve",quota:(a.quota-a.used)+2},`${a.name} now has ${(a.quota-a.used)+2} builds`);
+    const more=row.querySelector("[data-acc-more]");if(more)more.onclick=()=>act({action:"approve",quota:(a.quota-a.used)+2,claude_ids:a.claude_ids||undefined},`${a.name} now has ${(a.quota-a.used)+2} builds`);
     const rev=row.querySelector("[data-acc-rev]");if(rev)rev.onclick=()=>{if(confirm(`Remove ${a.name}'s access?`))act({action:"revoke"},"Access removed")};
   });
 }
@@ -1555,7 +1572,7 @@ async function start(){
   if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
   resetFilters();setTimeout(moveKnob,400);document.fonts&&document.fonts.ready.then(moveKnob);
   skeleton();finishIntro();
-  await loadJobs();await loadLeads();loadAdmin();loadClaudes(true);setInterval(()=>loadClaudes(true),120000);
+  await loadJobs();await loadLeads();loadAdmin();loadDev();loadClaudes(true);setInterval(()=>loadClaudes(true),120000);
   clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
 }
 start();

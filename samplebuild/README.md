@@ -89,5 +89,6 @@ npx wrangler dev
 ## Request access (no passcode)
 - In the passcode window, **Request access** asks for a name and sends a request from that browser (a signed device cookie).
 - The admin's browser shows a red badge on the Admin button and a toast. Admin panel → **Access requests**: set **Builds allowed** (e.g. 2) and Approve, or Decline.
+- When approving, tick which Claudes they may use; the others show locked for them.
 - An approved device starts builds without the passcode until it has used its builds (they can run at the same time). Then it locks and has to ask again. Admin can give **+2 builds** or **Remove access** any time. Daily limits still apply.
 - Approved devices never get admin access; the admin panel still needs the admin passcode (optionally remembered for 30 days on the admin's browser).
