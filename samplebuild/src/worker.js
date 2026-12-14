@@ -38,7 +38,9 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
   "ALTER TABLE jobs ADD COLUMN cancel_sent INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_at INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN gh_state TEXT",
   `CREATE TABLE IF NOT EXISTS claudes (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT, token_enc TEXT, hint TEXT, sort INTEGER DEFAULT 0,
     plan TEXT, plan_at TEXT, last_used TEXT, created_at TEXT, updated_at TEXT)`,
-  "ALTER TABLE jobs ADD COLUMN claude_id TEXT", "ALTER TABLE jobs ADD COLUMN claude_name TEXT"];
+  "ALTER TABLE jobs ADD COLUMN claude_id TEXT", "ALTER TABLE jobs ADD COLUMN claude_name TEXT",
+  "ALTER TABLE claudes ADD COLUMN model TEXT", "ALTER TABLE claudes ADD COLUMN effort TEXT", "ALTER TABLE claudes ADD COLUMN models TEXT", "ALTER TABLE claudes ADD COLUMN models_at TEXT",
+  "ALTER TABLE jobs ADD COLUMN req_model TEXT", "ALTER TABLE jobs ADD COLUMN req_effort TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -196,21 +198,43 @@ async function saveClaude(env, { id, name, token }) {
 }
 async function listClaudes(env) {
   const start = dayStart(env), month = new Date(Date.now() + tzMs(env)).toISOString().slice(0, 7) + "-01";
-  const { results } = await env.DB.prepare(`SELECT c.id, c.name, c.kind, c.hint, c.sort, c.plan, c.plan_at, c.last_used, c.created_at,
+  const { results } = await env.DB.prepare(`SELECT c.id, c.name, c.kind, c.hint, c.sort, c.plan, c.plan_at, c.last_used, c.created_at, c.model, c.effort, c.models, c.models_at,
       (SELECT COALESCE(SUM(${TOK}),0) FROM jobs j WHERE j.claude_id=c.id AND j.created_at>=?) AS tok_today,
       (SELECT COUNT(*) FROM jobs j WHERE j.claude_id=c.id AND j.created_at>=?) AS builds_today,
       (SELECT COALESCE(SUM(${TOK}),0) FROM jobs j WHERE j.claude_id=c.id AND j.created_at>=?) AS tok_month,
       (SELECT COUNT(*) FROM jobs j WHERE j.claude_id=c.id AND j.status IN ('queued','running','cancelling')) AS busy
     FROM claudes c ORDER BY c.sort, c.created_at`).bind(start, start, month).all();
-  return results.map(r => ({ ...r, plan: r.plan ? JSON.parse(r.plan) : null }));
+  return results.map(r => ({ ...r, plan: r.plan ? JSON.parse(r.plan) : null, models: r.models ? JSON.parse(r.models) : null }));
 }
 async function claudesApi(req, env, url, path, method) {
-  if (path === "/api/claudes" && method === "GET") return json({ ok: true, claudes: await listClaudes(env) });
+  if (path === "/api/claudes" && method === "GET") {
+    if (url.searchParams.get("fresh")) await freshenClaudes(env, +url.searchParams.get("fresh") > 1 ? 0 : 120e3).catch(() => {});
+    return json({ ok: true, claudes: await listClaudes(env), models: MODELS, efforts: EFFORTS });
+  }
+  let pm;
+  if ((pm = path.match(/^\/api\/claudes\/(cl_\w+)\/(prefs|check)$/)) && method === "POST") { // any logged-in user: pick model/effort, re-check
+    const c = await env.DB.prepare("SELECT * FROM claudes WHERE id=?").bind(pm[1]).first();
+    if (!c) return bad("That Claude was removed", 404);
+    if (pm[2] === "check") { const m = await probeModels(env, c); await refreshPlan(env, c); return json({ ok: true, models: m }); }
+    const b = await req.json().catch(() => ({}));
+    const model = b.model ? String(b.model) : null, effort = b.effort ? String(b.effort) : null;
+    if (model && !MODELS.some(m => m.id === model)) return bad("Unknown model");
+    if (effort && !EFFORTS.includes(effort)) return bad("Unknown effort level");
+    const av = c.models ? JSON.parse(c.models) : {};
+    if (model && av[model]?.s === "no") return json({ ok: false, code: "model", error: `${MODELS.find(m => m.id === model).name} is not available on ${c.name}'s plan` }, 400);
+    await env.DB.prepare("UPDATE claudes SET model=?, effort=?, updated_at=? WHERE id=?").bind(model, effort, now(), c.id).run();
+    return json({ ok: true });
+  }
   if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403);
   const b = method === "GET" || method === "DELETE" ? {} : await req.json().catch(() => ({}));
   let mm;
   if (path === "/api/claudes" && method === "POST") {
-    try { const id = await saveClaude(env, { name: b.name ? String(b.name).trim() : null, token: String(b.token || "") }); return json({ ok: true, id }); }
+    try {
+      const id = await saveClaude(env, { name: b.name ? String(b.name).trim() : null, token: String(b.token || "") });
+      const c = await env.DB.prepare("SELECT * FROM claudes WHERE id=?").bind(id).first();
+      await Promise.all([probeModels(env, c), refreshPlan(env, c)]).catch(() => {});
+      return json({ ok: true, id });
+    }
     catch (e) { return bad(e.message); }
   }
   if (path === "/api/claudes/code" && method === "POST") { // one-time code for connecting from a terminal
@@ -231,7 +255,12 @@ async function claudesApi(req, env, url, path, method) {
       return json({ ok: true });
     }
     if (method === "POST") {
-      if (b.token) { try { await saveClaude(env, { id, name: b.name ? String(b.name).trim().slice(0, 40) : null, token: String(b.token) }); } catch (e) { return bad(e.message); } }
+      if (b.token) {
+        try { await saveClaude(env, { id, name: b.name ? String(b.name).trim().slice(0, 40) : null, token: String(b.token) }); } catch (e) { return bad(e.message); }
+        await env.DB.prepare("UPDATE claudes SET models=NULL, models_at=NULL WHERE id=?").bind(id).run();
+        const c = await env.DB.prepare("SELECT * FROM claudes WHERE id=?").bind(id).first();
+        await Promise.all([probeModels(env, c), refreshPlan(env, c)]).catch(() => {});
+      }
       else if (b.name) await env.DB.prepare("UPDATE claudes SET name=?, updated_at=? WHERE id=?").bind(String(b.name).trim().slice(0, 40), now(), id).run();
       if (b.move) { // reorder: move up/down
         const list = (await listClaudes(env)).map(c => c.id), i = list.indexOf(id), k = i + (b.move < 0 ? -1 : 1);
@@ -242,6 +271,61 @@ async function claudesApi(req, env, url, path, method) {
   }
   return bad("not found", 404);
 }
+// ---------- models, effort and live plan limits per Claude ----------
+const MODELS = [
+  { id: "claude-fable-5-2", name: "Fable 5.2", note: "Mythos tier" },
+  { id: "claude-opus-5-5", name: "Opus 5.5", note: "best for full sites" },
+  { id: "claude-sonnet-5-5", name: "Sonnet 5.5", note: "fast, solid" },
+  { id: "claude-haiku-5-5", name: "Haiku 5.5", note: "quickest, lightest" },
+];
+const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
+const AH = (c, token) => c.kind === "api"
+  ? { "x-api-key": token, "anthropic-version": "2023-06-01", "content-type": "application/json" }
+  : { authorization: "Bearer " + token, "anthropic-version": "2023-06-01", "anthropic-beta": "oauth-2025-04-20", "content-type": "application/json", "user-agent": "claude-cli/2 (external, cli)" };
+// Ask Anthropic for a 1-token reply from each model with this Claude's token: tells us which models its plan includes.
+async function probeModels(env, c) {
+  const token = await openTok(env, c.token_enc); if (!token) return null;
+  const out = {};
+  await Promise.all(MODELS.map(async m => {
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: AH(c, token), signal: AbortSignal.timeout(20000),
+        body: JSON.stringify({ model: m.id, max_tokens: 1, system: "You are Claude Code, Anthropic's official CLI for Claude.", messages: [{ role: "user", content: "hi" }] }) });
+      const t = await r.text(); let e = ""; try { const j = JSON.parse(t); e = (j.error && (j.error.message || j.error.type)) || ""; } catch {}
+      if (r.ok) out[m.id] = { s: "ok" };
+      else if (r.status === 404 || (r.status === 403 && /model|plan|access|permission/i.test(e)) || (r.status === 400 && /model/i.test(e) && !/claude code/i.test(e)))
+        out[m.id] = { s: "no", msg: "Not available on this plan" };
+      else if (r.status === 401) out[m.id] = { s: "unknown", msg: "Token rejected: reconnect this Claude" };
+      else if (r.status === 429 || r.status === 529) out[m.id] = { s: "ok", msg: "Available (busy right now)" };
+      else out[m.id] = { s: "unknown", msg: "Couldn't check (" + r.status + ")" };
+    } catch { out[m.id] = { s: "unknown", msg: "Couldn't check" }; }
+  }));
+  // keep what real builds already learned ("no" from a failed build wins over a probe we couldn't complete)
+  const prev = c.models ? JSON.parse(c.models) : {};
+  for (const k in prev) if (prev[k].s === "no" && out[k]?.s === "unknown") out[k] = prev[k];
+  await env.DB.prepare("UPDATE claudes SET models=?, models_at=? WHERE id=?").bind(JSON.stringify(out), now(), c.id).run();
+  return out;
+}
+// Subscription limits (5-hour / weekly) right now. Best effort: not a documented API.
+async function refreshPlan(env, c) {
+  if (c.kind === "api") return null;
+  const token = await openTok(env, c.token_enc); if (!token) return null;
+  try {
+    const r = await fetch("https://api.anthropic.com/api/oauth/usage", { headers: { authorization: "Bearer " + token, "anthropic-beta": "oauth-2025-04-20", "user-agent": "samplebuild" }, signal: AbortSignal.timeout(8000) });
+    if (!r.ok) return null;
+    const d = await r.json(), pick = x => x && typeof x === "object" ? { utilization: x.utilization ?? null, resets_at: x.resets_at ?? null } : null;
+    const plan = { five_hour: pick(d.five_hour), seven_day: pick(d.seven_day), seven_day_opus: pick(d.seven_day_opus) };
+    await env.DB.prepare("UPDATE claudes SET plan=?, plan_at=? WHERE id=?").bind(JSON.stringify(plan), now(), c.id).run();
+    return plan;
+  } catch { return null; }
+}
+async function freshenClaudes(env, maxAgeMs = 120e3) {
+  const { results } = await env.DB.prepare("SELECT id, kind, token_enc, plan_at, models, models_at FROM claudes").all();
+  await Promise.all(results.map(async c => {
+    if (c.kind !== "api" && (!c.plan_at || Date.now() - Date.parse(c.plan_at) > maxAgeMs)) await refreshPlan(env, c);
+    if (!c.models_at) await probeModels(env, c);
+  }));
+}
+
 // Called from a terminal with the one-time code (no dashboard login): stores the token for the named Claude
 async function connectClaude(req, env) {
   const lock = await lockedMins(env, req, "connect");
@@ -252,6 +336,9 @@ async function connectClaude(req, env) {
   try {
     const id = await saveClaude(env, { id: r.id, name: r.id ? null : r.name, token: String(b.token || "") });
     await setRaw(env, "connect:" + code, { ...r, used: true, done_id: id });
+    if (r.id) await env.DB.prepare("UPDATE claudes SET models=NULL, models_at=NULL WHERE id=?").bind(id).run();
+    const full = await env.DB.prepare("SELECT * FROM claudes WHERE id=?").bind(id).first();
+    await Promise.all([probeModels(env, full), refreshPlan(env, full)]).catch(() => {});
     const c = await env.DB.prepare("SELECT name FROM claudes WHERE id=?").bind(id).first();
     return json({ ok: true, connected: c.name, message: `${c.name} is connected to samplebuild.make4yu.com. You can close this terminal.` });
   } catch (e) { return bad(e.message); }
@@ -496,9 +583,16 @@ async function createJob(req, env) {
   let claude = null;
   const hasClaudes = await env.DB.prepare("SELECT COUNT(*) n FROM claudes").first();
   if (hasClaudes.n) {
-    claude = body.claude_id ? await env.DB.prepare("SELECT id, name FROM claudes WHERE id=?").bind(body.claude_id).first()
-      : await env.DB.prepare("SELECT id, name FROM claudes ORDER BY sort, created_at LIMIT 1").first();
+    claude = body.claude_id ? await env.DB.prepare("SELECT id, name, model, effort, models FROM claudes WHERE id=?").bind(body.claude_id).first()
+      : await env.DB.prepare("SELECT id, name, model, effort, models FROM claudes ORDER BY sort, created_at LIMIT 1").first();
     if (!claude) return json({ ok: false, code: "claude", error: "That Claude was removed. Pick another one." }, 400);
+  }
+  const reqModel = (body.model !== undefined ? body.model : claude?.model) || null, reqEffort = (body.effort !== undefined ? body.effort : claude?.effort) || null;
+  if (reqModel && !MODELS.some(m => m.id === reqModel)) return bad("Unknown model");
+  if (reqEffort && !EFFORTS.includes(reqEffort)) return bad("Unknown effort level");
+  if (reqModel && claude) {
+    const av = claude.models ? JSON.parse(claude.models) : {};
+    if (av[reqModel]?.s === "no") return json({ ok: false, code: "model", error: `${MODELS.find(m => m.id === reqModel).name} is not available on ${claude.name}'s plan. Pick another model.` }, 400);
   }
   const prompt = String(body.prompt || "").trim().slice(0, 4000);
   let lead = null;
@@ -511,8 +605,8 @@ async function createJob(req, env) {
   const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
   const id = (slugify(title) || "sample") + "-" + rid(6);
   const t = now();
-  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?)`)
-    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null).run();
+  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?)`)
+    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort).run();
   if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
   try {
     const runId = await dispatch(env, id);
@@ -525,7 +619,7 @@ async function createJob(req, env) {
   }
   return json({ ok: true, id });
 }
-const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name";
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort";
 async function listJobs(url, env) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
@@ -583,6 +677,15 @@ async function jobStatus(id, req, env) {
   const cur = await env.DB.prepare("SELECT status, cancel_req FROM jobs WHERE id=?").bind(id).first();
   if (!cur) return bad("not found", 404);
   await saveUsage(env, id, b);
+  if (b.model_unavailable) { // a real build found the model isn't on this Claude's plan
+    const jm = await env.DB.prepare("SELECT claude_id, req_model FROM jobs WHERE id=?").bind(id).first();
+    if (jm && jm.claude_id && jm.req_model) {
+      const c = await env.DB.prepare("SELECT models FROM claudes WHERE id=?").bind(jm.claude_id).first();
+      const av = c && c.models ? JSON.parse(c.models) : {};
+      av[jm.req_model] = { s: "no", msg: "Not available on this plan", at: now() };
+      await env.DB.prepare("UPDATE claudes SET models=?, models_at=COALESCE(models_at,?), model=CASE WHEN model=? THEN NULL ELSE model END WHERE id=?").bind(JSON.stringify(av), now(), jm.req_model, jm.claude_id).run();
+    }
+  }
   // daily token limit: stop the build the moment today's total reaches it
   if (!cur.cancel_req && !["cancelled", "cancelling", "done", "failed"].includes(cur.status)) {
     const jj = await env.DB.prepare("SELECT * FROM jobs WHERE id=?").bind(id).first();
@@ -631,7 +734,7 @@ async function usage(env) {
   const since = new Date(Date.now() - 13 * 864e5).toISOString().slice(0, 10);
   const shift = `${Math.round(tzMs(env) / 6e4)} minutes`;
   const { results: days } = await env.DB.prepare(`SELECT substr(datetime(created_at, ?),1,10) AS day, ${tot} FROM jobs WHERE created_at >= ? GROUP BY day ORDER BY day`).bind(shift, since).all();
-  const { results: live } = await env.DB.prepare("SELECT id,title,status,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,started_at,claude_name FROM jobs WHERE status IN ('queued','running','cancelling') ORDER BY created_at DESC").all();
+  const { results: live } = await env.DB.prepare("SELECT id,title,status,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,started_at,claude_name,req_model,req_effort FROM jobs WHERE status IN ('queued','running','cancelling') ORDER BY created_at DESC").all();
   const { results: models } = await env.DB.prepare(`SELECT COALESCE(model,'unknown') AS model, ${tot} FROM jobs WHERE created_at >= ? GROUP BY model ORDER BY tokens DESC`).bind(month).all();
   const settings = (await getKV(env, "settings")) || {};
   const plan = await getKV(env, "plan");

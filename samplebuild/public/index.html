@@ -450,6 +450,37 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 #passPick{display:grid;gap:8px}#passPick[hidden]{display:none}
 .jclaude{display:inline-flex;align-items:center;gap:5px;font-size:.72rem;color:var(--ink-2);padding:2px 8px;border-radius:99px;background:var(--bg-2);border:1px solid var(--line);margin-top:6px}
 @media (max-width:640px){.bbar{padding:10px}.bb-l{width:100%;flex-direction:column;align-items:stretch;gap:8px}.cseg{width:100%}.cbtn{flex:1;justify-content:center}.qx{width:100%;justify-content:space-between}}
+/* model / effort menus + Claude details */
+.bb-l{flex-wrap:wrap}
+.mm-btn{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 10px 0 12px;border-radius:11px;border:1px solid var(--line);background:var(--bg);font-size:.8rem;color:var(--ink-2);white-space:nowrap;transition:border-color .2s,background .2s}
+.mm-btn b{color:var(--ink);font-weight:650}
+.mm-btn:hover,.mm-btn[aria-expanded="true"]{border-color:var(--violet);background:var(--vt)}
+.mm-btn svg{transition:transform .25s}.mm-btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+.mm-btn .warn{color:var(--err);font-weight:700}
+.mm-list{position:fixed;z-index:1000;min-width:250px;max-width:min(330px,calc(100vw - 20px));padding:6px;border-radius:14px;background:var(--surface);border:1px solid var(--line-2);box-shadow:0 24px 60px -20px rgba(0,0,0,.6);display:grid;gap:2px;animation:mmIn .22s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes mmIn{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
+.mm-opt{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;text-align:left;padding:9px 10px;border-radius:10px;font-size:.84rem;color:var(--ink)}
+.mm-opt small{grid-column:1;color:var(--ink-2);font-size:.72rem}
+.mm-opt .st2{grid-row:1/3;grid-column:2;font-size:.68rem;font-weight:700;padding:3px 7px;border-radius:99px;white-space:nowrap}
+.st2.ok{background:var(--ok-t,rgba(52,211,153,.12));color:var(--ok)}.st2.no{background:var(--err-t);color:var(--err)}.st2.un{background:var(--bg-2);color:var(--ink-2);border:1px solid var(--line)}
+.mm-opt:hover:not([aria-disabled="true"]),.mm-opt.act{background:var(--vt)}
+.mm-opt[aria-selected="true"]{box-shadow:inset 0 0 0 1px var(--violet)}
+.mm-opt[aria-disabled="true"]{opacity:.55;cursor:not-allowed}
+.mm-opt[aria-disabled="true"] b{text-decoration:line-through;text-decoration-color:var(--err)}
+.cinfo{flex-basis:100%;display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap;padding:8px 4px 2px;border-top:1px dashed var(--line);margin-top:2px;font-size:.78rem;color:var(--ink-2)}
+.cinfo[hidden]{display:none}
+.cinfo b{color:var(--ink);font-variant-numeric:tabular-nums}
+.ci{display:inline-flex;align-items:center;gap:7px;white-space:nowrap}
+.ci .qbar{width:54px}
+.ci.low b{color:var(--warm,#F5B454)}.ci.low .qbar i{background:var(--warm,#F5B454)}
+.ci.out b{color:var(--err)}.ci.out .qbar i{background:var(--err)}
+.ci .rs{opacity:.75}
+.cbtn .dot.low{background:var(--warm,#F5B454)}.cbtn .dot.out{background:var(--err)}
+.pc .bb-l2{display:flex;gap:8px;flex-wrap:wrap}.pc .cinfo{border-top:0;padding:0}
+.mchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.mchip{font-size:.7rem;padding:3px 8px;border-radius:99px;border:1px solid var(--line);display:inline-flex;gap:5px;align-items:center}
+.mchip.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,transparent)}.mchip.no{color:var(--err);border-color:color-mix(in srgb,var(--err) 40%,transparent)}.mchip.un{color:var(--ink-2)}
+@media (max-width:640px){.bb-l{flex-direction:row!important;flex-wrap:wrap}.bb-l .bb-k,.bb-l .cseg{flex-basis:100%}.bb-l .mmw{flex:1 1 40%}.bb-l .mm-btn{width:100%;justify-content:space-between}.cinfo{gap:8px 14px}}
 @keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--violet-2) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
 /* admin: Claude accounts */
 .clist{display:grid;gap:10px}
@@ -585,8 +616,9 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
           <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
           <div class="bbar" id="bbar" hidden>
-            <div class="bb-l" id="cpickWrap" hidden><span class="bb-k">Build with</span><div class="cseg" id="cpick" role="radiogroup" aria-label="Which Claude builds it"></div></div>
+            <div class="bb-l" id="cpickWrap" hidden><span class="bb-k">Build with</span><div class="cseg" id="cpick" role="radiogroup" aria-label="Which Claude builds it"></div><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div></div>
             <div class="qx" id="quota"></div>
+            <div class="cinfo" id="cinfo" hidden></div>
           </div>
           <div class="crow">
             <div class="chips" id="ideas">
@@ -646,7 +678,8 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
   <div class="lockico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
   <h3 id="passTitle">Enter build passcode</h3>
   <p id="passSub">Every sample build needs the passcode.</p>
-  <div id="passPick" hidden><span class="bb-k">Build with</span><div class="cseg" id="passSeg" role="radiogroup" aria-label="Which Claude builds it"></div></div>
+  <div id="passPick" hidden><span class="bb-k">Build with</span><div class="cseg" id="passSeg" role="radiogroup" aria-label="Which Claude builds it"></div>
+    <div class="bb-l2"><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div></div><div class="cinfo" id="passInfo"></div></div>
   <div class="quota" id="passQuota"></div>
   <input type="password" id="passIn" placeholder="Passcode" autocomplete="off" required>
   <div class="err" id="passErr"></div>
@@ -750,7 +783,7 @@ function renderUsage(u){
   requestAnimationFrame(()=>$$("#usage .bar2 i").forEach(i=>i.style.width=i.dataset.w+"%"));
   // live builds
   const live=(u.live||[]);$("#uLive").classList.toggle("hide",!live.length);
-  $("#uLiveBox").innerHTML=live.map(j=>`<div class="u-run"><b>${esc(j.title)}${j.claude_name?` · <span style="color:var(--violet-2)">${esc(j.claude_name)}</span>`:""}</b><span class="big" data-tok="${tokOf(j)}">${fmtTok(tokOf(j))}</span>
+  $("#uLiveBox").innerHTML=live.map(j=>`<div class="u-run"><b>${esc(j.title)}${j.claude_name?` · <span style="color:var(--violet-2)">${esc(j.claude_name)}${j.req_model?" · "+esc(mName(j.req_model)):""}${j.req_effort?" · "+esc(j.req_effort):""}</span>`:""}</b><span class="big" data-tok="${tokOf(j)}">${fmtTok(tokOf(j))}</span>
     <div class="sub"><span>Input <b>${fmtTok(j.in_tok)}</b></span><span>Output <b>${fmtTok(j.out_tok)}</b></span><span>Cache <b>${fmtTok((+j.cache_r||0)+(+j.cache_w||0))}</b></span><span>${j.turns||0} turns</span>${j.model?`<span>${esc(j.model)}</span>`:""}<span>cost shows when the build ends</span></div></div>`).join("");
   drawChart(u.days||[]);
 }
@@ -957,7 +990,7 @@ async function makeSample(leadId,prompt,btn){
     try{
       const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined}});
       if(!r.ok&&r.code==="claude"){await loadClaudes();return{retry:r.error}}
-      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
+      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
       toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
     }catch(e){if(e.message!=="login")toast(e.message);return{done:false}}
     finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
@@ -1003,8 +1036,70 @@ function syncBar(){const has=!$("#cpickWrap").hidden||!$("#quota").hidden;$("#bb
 /* Claude accounts */
 let CLAUDES=[],CHOSEN=S.get("sb-claude")||"";
 function setClaudes(list){CLAUDES=list||[];if(CLAUDES.length&&!CLAUDES.some(c=>c.id===CHOSEN))CHOSEN=CLAUDES[0].id;paintPickers()}
-async function loadClaudes(){const r=await api("/api/claudes").catch(()=>null);if(r&&r.ok)setClaudes(r.claudes)}
+async function loadClaudes(fresh){const r=await api("/api/claudes"+(fresh?"?fresh=1":"")).catch(()=>null);if(r&&r.ok){if(r.models)MODELS=r.models;setClaudes(r.claudes)}}
 const cNum=c=>(String(c.name).match(/\d+/)||[String(c.name).trim()[0]||"C"])[0].slice(0,2).toUpperCase();
+let MODELS=[{id:"claude-fable-5-2",name:"Fable 5.2",note:"Mythos tier"},{id:"claude-opus-5-5",name:"Opus 5.5",note:"best for full sites"},{id:"claude-sonnet-5-5",name:"Sonnet 5.5",note:"fast, solid"},{id:"claude-haiku-5-5",name:"Haiku 5.5",note:"quickest, lightest"}];
+const EFF=[["","Default","Claude Code's normal effort"],["low","Low","fastest, fewest tokens"],["medium","Medium","balanced"],["high","High","more care, more tokens"],["xhigh","Extra high","very thorough"],["max","Max","deepest thinking, most tokens"]];
+const curC=()=>CLAUDES.find(c=>c.id===CHOSEN);
+const mName=id=>id?((MODELS.find(m=>m.id===id)||{}).name||id):"Plan default";
+const avOf=(c,id)=>(c&&c.models&&c.models[id])||null;
+const chev='<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg>';
+function paintMenus(){
+  const c=curC();
+  $$(".mmw").forEach(w=>{if(!c){w.innerHTML="";return}
+    const kind=w.dataset.mm;
+    if(kind==="model"){const bad=c.model&&avOf(c,c.model)&&avOf(c,c.model).s==="no";
+      w.innerHTML=`<button type="button" class="mm-btn" aria-haspopup="listbox" aria-expanded="false" data-mmopen="model">Model <b>${esc(mName(c.model))}</b>${bad?'<span class="warn">!</span>':""}${chev}</button>`}
+    else w.innerHTML=`<button type="button" class="mm-btn" aria-haspopup="listbox" aria-expanded="false" data-mmopen="effort">Effort <b>${esc((EFF.find(e=>e[0]===(c.effort||""))||EFF[0])[1])}</b>${chev}</button>`;
+  });
+  paintInfo();
+}
+const tokBad=c=>!!(c&&c.models&&Object.values(c.models).length&&Object.values(c.models).every(a=>/Token rejected/.test(a.msg||"")));
+const pctLeft=x=>x&&x.utilization!=null?Math.max(0,Math.round(100-x.utilization)):null;
+function resetTxt(t){if(!t)return"";const d=new Date(t),ms=d-Date.now();if(ms<=0)return"";if(ms<864e5)return"resets "+d.toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});return"resets "+d.toLocaleDateString([], {weekday:"short"})}
+function limitChip(lbl,x){const p=pctLeft(x);if(p==null)return"";const cls=p<=5?" out":p<=25?" low":"";
+  return `<span class="ci${cls}" title="${esc(lbl)}: ${100-p}% used">${lbl} <span class="qbar"><i style="width:${p}%"></i></span><b>${p}% left</b> <span class="rs">${esc(resetTxt(x.resets_at))}</span></span>`}
+function paintInfo(){
+  const c=curC();
+  ["#cinfo","#passInfo"].forEach(sel=>{const el=$(sel);if(!el)return;if(!c){el.hidden=true;return}
+    const p=c.plan||{},lims=limitChip("5-hour",p.five_hour)+limitChip("Weekly",p.seven_day)+(c.model&&/opus/.test(c.model)?limitChip("Weekly Opus",p.seven_day_opus):"");
+    el.innerHTML=`<span class="ci"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>${esc(c.name)} used <b>${fmtTok(c.tok_today)}</b> today · <b>${fmtTok(c.tok_month)}</b> this month</span>`+
+      (tokBad(c)?`<span class="ci out"><b>Token rejected</b> · ask the admin to reconnect ${esc(c.name)}</span>`:c.kind==="api"?`<span class="ci">API key · pay as you go, no plan limits</span>`:(lims||`<span class="ci">Plan limits load in a moment…</span>`))+
+      (c.busy?`<span class="ci" style="color:var(--warm,#F5B454)">● building now</span>`:"");
+    el.hidden=false;});
+}
+let MM=null;
+function closeMM(){if(MM){MM.list.remove();MM.btn.setAttribute("aria-expanded","false");MM=null}}
+function openMM(btn){
+  const kind=btn.dataset.mmopen,c=curC();if(!c)return;
+  if(MM&&MM.btn===btn){closeMM();return}closeMM();
+  const list=document.createElement("div");list.className="mm-list";list.setAttribute("role","listbox");
+  if(kind==="model"){
+    const opt=(id,name,note)=>{const a=id?avOf(c,id):{s:"ok"},st=!id?"":a&&a.s==="no"?'<span class="st2 no">Not available on this plan</span>':a&&a.s==="ok"?'<span class="st2 ok">Available</span>':'<span class="st2 un">Not checked</span>';
+      return `<button type="button" class="mm-opt" role="option" data-v="${esc(id)}" aria-selected="${(c.model||"")===id}" aria-disabled="${!!(a&&a.s==="no")}" title="${esc(a&&a.msg||"")}"><b>${esc(name)}</b><small>${esc(note)}</small>${st}</button>`};
+    list.innerHTML=opt("","Plan default","whatever Claude Code picks for this plan")+MODELS.map(m=>opt(m.id,m.name,m.note)).join("")+
+      `<button type="button" class="mm-opt" data-recheck style="color:var(--ink-2)"><small style="font-size:.76rem">↻ Check which models ${esc(c.name)}'s plan has</small></button>`;
+  }else list.innerHTML=EFF.map(([v,n,d])=>`<button type="button" class="mm-opt" role="option" data-v="${v}" aria-selected="${(c.effort||"")===v}"><b>${n}</b><small>${d}</small></button>`).join("");
+  (btn.closest("dialog")||document.body).appendChild(list);
+  const r=btn.getBoundingClientRect(),h=list.offsetHeight,w=list.offsetWidth;
+  const top=r.bottom+6+h>innerHeight-8?Math.max(8,r.top-6-h):r.bottom+6;
+  list.style.top=top+"px";list.style.left=Math.max(10,Math.min(r.left,innerWidth-w-10))+"px";
+  btn.setAttribute("aria-expanded","true");MM={btn,list,kind};
+  list.addEventListener("click",async e=>{
+    if(e.target.closest("[data-recheck]")){const b=e.target.closest("[data-recheck]");b.innerHTML='<small style="font-size:.76rem"><span class="spin"></span> Checking…</small>';
+      await api(`/api/claudes/${c.id}/check`,{method:"POST"});await loadClaudes();closeMM();openMM($(`[data-mmopen="model"]`));return}
+    const o=e.target.closest(".mm-opt[data-v]");if(!o)return;
+    if(o.getAttribute("aria-disabled")==="true"){toast(`${o.querySelector("b").textContent} is not available on ${c.name}'s plan`);return}
+    const body={model:kind==="model"?o.dataset.v||null:c.model||null,effort:kind==="effort"?o.dataset.v||null:c.effort||null};
+    closeMM();const prev={model:c.model,effort:c.effort};Object.assign(c,body);paintMenus();
+    const r=await api(`/api/claudes/${c.id}/prefs`,{method:"POST",body});
+    if(!r.ok){Object.assign(c,prev);paintMenus();toast(r.error||"Could not save")}else toast(`${c.name}: ${mName(c.model)} · ${(EFF.find(x=>x[0]===(c.effort||""))||EFF[0])[1]} effort`)});
+  const first=list.querySelector('[aria-selected="true"]')||list.querySelector(".mm-opt");first&&first.focus();
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-mmopen]");if(b){e.stopPropagation();openMM(b);return}if(MM&&!e.target.closest(".mm-list"))closeMM()},true);
+document.addEventListener("keydown",e=>{if(!MM)return;if(e.key==="Escape"){e.preventDefault();e.stopPropagation();const b=MM.btn;closeMM();b.focus();return}
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();const all=[...MM.list.querySelectorAll(".mm-opt")],i=all.indexOf(document.activeElement);all[(i+(e.key==="ArrowDown"?1:-1)+all.length)%all.length].focus()}},true);
+addEventListener("scroll",()=>closeMM(),{passive:true});addEventListener("resize",()=>closeMM());
 function placeKnob(seg,instant){const k=seg.querySelector(".knob"),b=seg.querySelector('[aria-checked="true"]');if(!k||!b)return;
   if(instant)seg.classList.add("noanim");k.style.width=b.offsetWidth+"px";k.style.transform=`translateX(${b.offsetLeft}px)`;
   if(instant)requestAnimationFrame(()=>requestAnimationFrame(()=>seg.classList.remove("noanim")))}
@@ -1012,14 +1107,15 @@ function paintPickers(){
   [["#cpick","#cpickWrap"],["#passSeg","#passPick"]].forEach(([sel,wrap])=>{const el=$(sel),w=$(wrap);if(!el)return;
     if(!CLAUDES.length){w.hidden=true;el.innerHTML="";return}
     w.hidden=false;
-    el.innerHTML=`<span class="knob" aria-hidden="true"></span>`+CLAUDES.map(c=>`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" tabindex="${c.id===CHOSEN?0:-1}" data-cl="${esc(c.id)}" title="${esc(c.name)} · ${c.busy?"building now":"free"} · ${fmtTok(c.tok_today)} tokens today">
-      <i class="dot${c.busy?" busy":""}" aria-hidden="true"></i>${esc(c.name)}</button>`).join("");
+    el.innerHTML=`<span class="knob" aria-hidden="true"></span>`+CLAUDES.map(c=>`<button type="button" class="cbtn" role="radio" aria-checked="${c.id===CHOSEN}" tabindex="${c.id===CHOSEN?0:-1}" data-cl="${esc(c.id)}" title="${esc(c.name)} · ${c.busy?"building now":"free"} · ${fmtTok(c.tok_today)} tokens today${pctLeft(c.plan&&c.plan.five_hour)!=null?" · 5-hour "+pctLeft(c.plan.five_hour)+"% left":""}">
+      <i class="dot${c.busy?" busy":dotCls(c)}" aria-hidden="true"></i>${esc(c.name)}</button>`).join("");
     requestAnimationFrame(()=>placeKnob(el,true));
   });
-  syncBar();
+  paintMenus();syncBar();
 }
+function dotCls(c){const p=pctLeft(c.plan&&c.plan.five_hour),w=pctLeft(c.plan&&c.plan.seven_day),m=Math.min(p??100,w??100);return m<=5?" out":m<=25?" low":""}
 function choose(id){CHOSEN=id;S.set("sb-claude",id);
-  $$(".cseg").forEach(seg=>{seg.querySelectorAll(".cbtn").forEach(b=>{const on=b.dataset.cl===id;b.setAttribute("aria-checked",on);b.tabIndex=on?0:-1});placeKnob(seg)})}
+  $$(".cseg").forEach(seg=>{seg.querySelectorAll(".cbtn").forEach(b=>{const on=b.dataset.cl===id;b.setAttribute("aria-checked",on);b.tabIndex=on?0:-1});placeKnob(seg)});paintMenus()}
 document.addEventListener("click",e=>{const b=e.target.closest(".cbtn[data-cl]");if(b)choose(b.dataset.cl)});
 document.addEventListener("keydown",e=>{const b=e.target.closest&&e.target.closest(".cbtn[data-cl]");if(!b||!["ArrowLeft","ArrowRight"].includes(e.key))return;e.preventDefault();
   const all=[...b.parentNode.querySelectorAll(".cbtn")],i=all.indexOf(b),n=all[(i+(e.key==="ArrowRight"?1:-1)+all.length)%all.length];choose(n.dataset.cl);n.focus()});
@@ -1039,10 +1135,13 @@ function claudesHtml(a){
     <div class="clist">${list.map((c,i)=>`<div class="crow2" data-cid="${esc(c.id)}">
       <span class="cav">${esc(cNum(c))}</span>
       <div><input type="text" value="${esc(c.name)}" data-cname aria-label="Name">
-        <div class="meta">${c.kind==="api"?"API key":"Subscription token"} ${esc(c.hint||"")} · ${fmtTok(c.tok_today)} today · ${c.builds_today} build${c.builds_today==1?"":"s"} today · ${fmtTok(c.tok_month)} this month${c.last_used?" · last used "+ago(c.last_used):" · not used yet"}${c.busy?' · <b style="color:var(--violet-2)">building now</b>':""}</div></div>
+        <div class="meta">${c.kind==="api"?"API key":"Subscription token"} ${esc(c.hint||"")} · ${fmtTok(c.tok_today)} today · ${c.builds_today} build${c.builds_today==1?"":"s"} today · ${fmtTok(c.tok_month)} this month${c.last_used?" · last used "+ago(c.last_used):" · not used yet"}${c.busy?' · <b style="color:var(--violet-2)">building now</b>':""}${c.plan&&pctLeft(c.plan.five_hour)!=null?` · 5-hour ${pctLeft(c.plan.five_hour)}% left`:""}${c.plan&&pctLeft(c.plan.seven_day)!=null?` · weekly ${pctLeft(c.plan.seven_day)}% left`:""}</div>
+        ${tokBad(c)?`<div class="meta" style="color:var(--err);font-weight:700">Anthropic rejected this token. Use “New token” to reconnect it.</div>`:""}
+        <div class="mchips">${MODELS.map(m=>{const a=avOf(c,m.id),k=a?(a.s==="ok"?"ok":a.s==="no"?"no":"un"):"un";return `<span class="mchip ${k}" title="${esc(a&&a.msg||"")}">${k==="ok"?"✓":k==="no"?"✕":"?"} ${esc(m.name)}</span>`}).join("")}</div></div>
       <div class="acts">
         ${i>0?`<button type="button" class="btn btn-g" data-cmove="-1" title="Move up" aria-label="Move up">↑</button>`:""}
         <button type="button" class="btn btn-g" data-crename>Save name</button>
+        <button type="button" class="btn btn-g" data-ccheck>Check models</button>
         <button type="button" class="btn btn-g" data-creplace>New token</button>
         <button type="button" class="btn btn-x" data-cremove>Remove</button>
       </div>
@@ -1101,6 +1200,7 @@ function wireClaudes(a){
   const add=$("#cAddBtn");if(add)add.onclick=async()=>{const n=(a.claudes||[]).length;let nx=1;const used=new Set((a.claudes||[]).map(c=>c.name.toLowerCase()));while(used.has("claude "+nx))nx++;connectForm($("#cAdd"),{name:"Claude "+nx})};
   $$("#admBody .crow2").forEach(row=>{const id=row.dataset.cid,c=(a.claudes||[]).find(x=>x.id===id);
     row.querySelector("[data-crename]").onclick=async()=>{const name=row.querySelector("[data-cname]").value.trim();if(!name)return;const r=await api("/api/claudes/"+id,{method:"POST",body:{name}});if(r.ok){toast("Renamed");await loadAdmin();renderAdmin();loadClaudes();loadJobs()}else toast(r.error)};
+    row.querySelector("[data-ccheck]").onclick=async e=>{const b=e.currentTarget;b.disabled=true;b.innerHTML='<span class="spin"></span>Checking';await api("/api/claudes/"+id+"/check",{method:"POST"});await loadAdmin();renderAdmin();loadClaudes();toast("Checked "+c.name+"'s models")};
     row.querySelector("[data-creplace]").onclick=()=>connectForm(row.querySelector("[data-cslot]"),{id,name:c.name});
     row.querySelector("[data-cremove]").onclick=async()=>{if(!confirm(`Remove ${c.name}? Its token is deleted from the dashboard. Builds it already made stay.`))return;
       const r=await api("/api/claudes/"+id,{method:"DELETE"});if(r.ok){toast(c.name+" removed");await loadAdmin();renderAdmin();loadClaudes();loadUsage()}else toast(r.error||"Could not remove")};
@@ -1200,7 +1300,7 @@ function jobHtml(j){
   const gs=j.gh_state||"";
   return `<li class="job${live?" active":""} ${esc(j.status)}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
-    ${j.claude_name?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc(j.claude_name)}</span>`:""}
+    ${j.claude_name||j.req_model?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":""].filter(Boolean).join(" · "))}</span>`:""}
     ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Cancelling the GitHub run…":(j.stage||"Working"))}</div><div class="bar"><i></i></div>`:""}
     ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
     ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}
@@ -1288,7 +1388,7 @@ async function start(){
   if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
   resetFilters();setTimeout(moveKnob,400);document.fonts&&document.fonts.ready.then(moveKnob);
   skeleton();finishIntro();
-  await loadJobs();await loadLeads();loadAdmin();
+  await loadJobs();await loadLeads();loadAdmin();loadClaudes(true);setInterval(()=>loadClaudes(true),120000);
   clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
 }
 start();

@@ -85,7 +85,12 @@ writeFileSync(join(WORK, "prompt.txt"), prompt);
 
 const args = ["-p", prompt, "--output-format", "stream-json", "--verbose", "--permission-mode", "bypassPermissions",
   "--max-turns", String(process.env.MAX_TURNS || 400)];
-if (process.env.CLAUDE_MODEL) args.push("--model", process.env.CLAUDE_MODEL);
+// model + effort picked in the dashboard (no fallback model: if the plan lacks it we say so instead of switching quietly)
+const MODEL = job.req_model || process.env.CLAUDE_MODEL || "";
+if (MODEL) args.push("--model", MODEL);
+if (job.req_effort) args.push("--effort", job.req_effort);
+console.log(`Model: ${MODEL || "plan default"} · effort: ${job.req_effort || "default"}`);
+let errText = "";
 
 const log = [];
 // token usage for this build (cumulative). Each API call's usage is counted once (by message id).
@@ -163,6 +168,7 @@ const code = await new Promise(res => {
           else if (c.type === "text" && c.text.trim()) push(c.text.trim().slice(0, 400));
         }
       } else if (ev.type === "result") {
+        if (ev.is_error || /error/.test(ev.subtype || "")) errText += " " + String(ev.result || ev.error || ev.subtype || "");
         if (ev.usage) { U.input = ev.usage.input_tokens ?? U.input; U.output = ev.usage.output_tokens ?? U.output; U.cache_write = ev.usage.cache_creation_input_tokens ?? U.cache_write; U.cache_read = ev.usage.cache_read_input_tokens ?? U.cache_read; }
         if (ev.total_cost_usd) U.cost_usd = ev.total_cost_usd;
         if (ev.num_turns) U.turns = ev.num_turns;
@@ -171,13 +177,19 @@ const code = await new Promise(res => {
       if (Date.now() - lastPost > 8000) { lastPost = Date.now(); post("running", { stage, log: log.join("\n"), usage: U }); }
     }
   });
-  cp.stderr.on("data", d => push(String(d).trim().slice(0, 400)));
+  cp.stderr.on("data", d => { errText += " " + String(d).slice(0, 2000); push(String(d).trim().slice(0, 400)); });
   cp.on("close", res);
 });
 
 child = null;
 await post(cancelled ? "running" : "running", { stage: cancelled ? "Stopped" : "Claude finished", usage: U, plan: await planUsage() });
 if (cancelled) { console.log("Build cancelled."); process.exit(0); }
+const MODEL_ERR = /issue with the selected model|selected model .*(not exist|access)|not_found_error[^]*model|model[^.\n]{0,80}(not available|not found|does not exist|isn't available|not supported|no access|permission)|invalid model/i;
+if (!existsSync(OUT) && MODEL && MODEL_ERR.test(errText)) {
+  const nice = { "claude-fable-5-2": "Fable 5.2", "claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5" }[MODEL] || MODEL;
+  await post("failed", { usage: U, model_unavailable: true, stage: "Model not available", error: `${nice} is not available on ${spec.claude ? spec.claude.name + "'s" : "this"} plan. Pick another model and remake it.`, log: log.join("\n") });
+  process.exit(1);
+}
 if (!existsSync(OUT)) {
   await post("failed", { usage: U, stage: "No index.html was produced", error: `Claude Code exited with code ${code} without writing out/index.html. Open the run log for details.`, log: log.join("\n") });
   process.exit(1);
