@@ -43,7 +43,10 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
   "ALTER TABLE jobs ADD COLUMN req_model TEXT", "ALTER TABLE jobs ADD COLUMN req_effort TEXT",
   "ALTER TABLE jobs ADD COLUMN deleted INTEGER DEFAULT 0", "ALTER TABLE jobs ADD COLUMN cancel_at INTEGER",
   "CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, name TEXT, description TEXT, files INTEGER, size INTEGER, created_at TEXT, updated_at TEXT)",
-  "ALTER TABLE jobs ADD COLUMN skill_id TEXT", "ALTER TABLE jobs ADD COLUMN skill_name TEXT"];
+  "ALTER TABLE jobs ADD COLUMN skill_id TEXT", "ALTER TABLE jobs ADD COLUMN skill_name TEXT",
+  `CREATE TABLE IF NOT EXISTS access (id TEXT PRIMARY KEY, name TEXT, note TEXT, status TEXT, quota INTEGER DEFAULT 0, used INTEGER DEFAULT 0,
+    ua TEXT, ip TEXT, requested_at TEXT, decided_at TEXT, updated_at TEXT)`,
+  "ALTER TABLE jobs ADD COLUMN device_id TEXT", "ALTER TABLE jobs ADD COLUMN by_name TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -133,6 +136,63 @@ async function noteFail(env, req, kind) {
   return 5 - n;
 }
 const clearFail = (env, req, kind) => env.DB.prepare("DELETE FROM kv WHERE k=?").bind(`fail:${kind}:${req.headers.get("cf-connecting-ip") || "-"}`).run();
+
+// ---------- device access: someone without the passcode asks, the admin approves N builds for that browser ----------
+async function deviceOf(req, env) {
+  const m = (req.headers.get("cookie") || "").match(/(?:^|;\s*)sbd=([^;]+)/);
+  if (!m) return null;
+  const [id, sig] = decodeURIComponent(m[1]).split(".");
+  return id && safeEq(sig, await hmac("sb-device|" + sessionKey(env), "d" + id)) ? id : null;
+}
+async function deviceCookie(env, id) { return `sbd=${encodeURIComponent(id + "." + await hmac("sb-device|" + sessionKey(env), "d" + id))}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`; }
+const accLeft = a => a && a.status === "approved" ? Math.max(0, (a.quota || 0) - (a.used || 0)) : 0;
+async function accessMe(req, env) {
+  let id = await deviceOf(req, env), set = null;
+  if (!id) { id = "dv_" + rid(14); set = await deviceCookie(env, id); }
+  const a = await env.DB.prepare("SELECT name, status, quota, used, requested_at FROM access WHERE id=?").bind(id).first();
+  const body = { ok: true, status: a ? a.status : "none", name: a?.name || null, quota: a?.quota || 0, used: a?.used || 0, left: accLeft(a), requested_at: a?.requested_at || null };
+  return new Response(JSON.stringify(body), { headers: set ? { ...JSON_H, "set-cookie": set } : JSON_H });
+}
+async function accessRequest(req, env) {
+  const id = await deviceOf(req, env);
+  if (!id) return bad("Reload the page and try again");
+  const b = await req.json().catch(() => ({}));
+  const name = String(b.name || "").trim().slice(0, 40);
+  if (name.length < 2) return bad("Write your name so the admin knows who's asking");
+  const pend = await env.DB.prepare("SELECT COUNT(*) n FROM access WHERE status='pending'").first();
+  const cur = await env.DB.prepare("SELECT status FROM access WHERE id=?").bind(id).first();
+  if (!cur || cur.status !== "pending") if (pend.n >= 25) return bad("Too many open requests. Ask the admin directly.", 429);
+  if (cur && cur.status === "approved" && b.force !== true) return json({ ok: true, status: "approved" });
+  const t = now();
+  await env.DB.prepare(`INSERT INTO access (id,name,note,status,quota,used,ua,ip,requested_at,updated_at) VALUES (?,?,?,'pending',0,0,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name, note=excluded.note, status='pending', quota=0, used=0, ua=excluded.ua, ip=excluded.ip, requested_at=excluded.requested_at, updated_at=excluded.updated_at`)
+    .bind(id, name, String(b.note || "").slice(0, 200), String(req.headers.get("user-agent") || "").slice(0, 300),
+      req.headers.get("cf-connecting-ip") || "", t, t).run();
+  return json({ ok: true, status: "pending" });
+}
+async function accessAdmin(req, env, path, method) {
+  if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403);
+  if (path === "/api/access" && method === "GET") {
+    const { results } = await env.DB.prepare(`SELECT a.id, a.name, a.note, a.status, a.quota, a.used, a.ua, a.ip, a.requested_at, a.decided_at,
+        (SELECT COUNT(*) FROM jobs j WHERE j.device_id=a.id AND j.status IN ('queued','running','cancelling')) AS running
+      FROM access a WHERE a.status IN ('pending','approved') OR a.updated_at >= ? ORDER BY CASE a.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END, a.updated_at DESC LIMIT 40`)
+      .bind(new Date(Date.now() - 7 * 864e5).toISOString()).all();
+    return json({ ok: true, access: results });
+  }
+  const mm = path.match(/^\/api\/access\/(dv_\w+)$/);
+  if (mm && method === "POST") {
+    const b = await req.json().catch(() => ({})), t = now();
+    if (b.action === "approve") {
+      const q = Math.max(1, Math.min(50, Math.floor(+b.quota || 0)));
+      if (!q) return bad("How many builds?");
+      await env.DB.prepare("UPDATE access SET status='approved', quota=?, used=0, decided_at=?, updated_at=? WHERE id=?").bind(q, t, t, mm[1]).run();
+    } else if (b.action === "deny") await env.DB.prepare("UPDATE access SET status='denied', decided_at=?, updated_at=? WHERE id=?").bind(t, t, mm[1]).run();
+    else if (b.action === "revoke") await env.DB.prepare("UPDATE access SET status='revoked', decided_at=?, updated_at=? WHERE id=?").bind(t, t, mm[1]).run();
+    else return bad("Unknown action");
+    return json({ ok: true });
+  }
+  return bad("not found", 404);
+}
 
 // ---------- daily limits (the day runs midnight to midnight India time) ----------
 const tzMs = env => (env.TZ_OFFSET_MIN != null ? +env.TZ_OFFSET_MIN : 330) * 6e4;
@@ -653,12 +713,20 @@ async function createJob(req, env) {
   if (lock) return json({ ok: false, code: "locked", error: `Too many wrong passcodes. Try again in ${lock} min.` }, 429);
   const pc = String(body.passcode || "");
   const bp = (await getRaw(env, "build_pass"))?.hash;
-  if (!((bp && await verifyPass(pc, bp)) || await adminPassOk(env, pc))) {
-    if (!pc) return json({ ok: false, code: "passcode", error: "Enter the build passcode" }, 403);
+  const deviceId = await deviceOf(req, env);
+  let viaDevice = null;
+  if (!pc && deviceId) { // no passcode: an admin-approved device with builds left can start one
+    const a = await env.DB.prepare("SELECT name, status, quota, used FROM access WHERE id=?").bind(deviceId).first();
+    if (accLeft(a) > 0) viaDevice = a;
+    else if (a && a.status === "pending") return json({ ok: false, code: "pending", error: "Your request is waiting for the admin. Or enter the build passcode." }, 403);
+    else if (a && (a.status === "used" || (a.status === "approved" && !accLeft(a)))) return json({ ok: false, code: "used", error: "This device used all the builds it was allowed. Request access again." }, 403);
+  }
+  if (!viaDevice && !((bp && await verifyPass(pc, bp)) || await adminPassOk(env, pc))) {
+    if (!pc) return json({ ok: false, code: "passcode", error: "Enter the build passcode, or request access" }, 403);
     const left = await noteFail(env, req, "build");
     return json({ ok: false, code: "passcode", error: left > 0 ? `Wrong passcode. ${left} tr${left === 1 ? "y" : "ies"} left.` : "Wrong passcode. Locked for 15 minutes." }, 403);
   }
-  await clearFail(env, req, "build");
+  if (!viaDevice) await clearFail(env, req, "build");
   // 2. daily limits set by the admin
   const L = await getLimits(env), T = await todayUse(env);
   if (L.builds_day != null && T.builds >= L.builds_day)
@@ -691,11 +759,15 @@ async function createJob(req, env) {
     const busy = await env.DB.prepare("SELECT id FROM jobs WHERE lead_id=? AND status IN ('queued','running','cancelling') LIMIT 1").bind(lead.id).first();
     if (busy) return json({ ok: false, error: `A sample for ${lead.name} is already being built. Cancel it first or wait for it to finish.`, id: busy.id }, 409);
   } else if (!prompt) return bad("write a prompt or pick a lead");
+  if (viaDevice) { // take one of this device's approved builds (atomic, so it can't go over)
+    const r = await env.DB.prepare("UPDATE access SET used=used+1, status=CASE WHEN used+1>=quota THEN 'used' ELSE status END, updated_at=? WHERE id=? AND status='approved' AND used<quota").bind(now(), deviceId).run();
+    if (!r.meta || !r.meta.changes) return json({ ok: false, code: "used", error: "This device used all the builds it was allowed. Request access again." }, 403);
+  }
   const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
   const id = (slugify(title) || "sample") + "-" + rid(6);
   const t = now();
-  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort,skill_id,skill_name) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?,?,?)`)
-    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort, skill.id, skill.name).run();
+  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort,skill_id,skill_name,device_id,by_name) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort, skill.id, skill.name, viaDevice ? deviceId : null, viaDevice ? viaDevice.name : null).run();
   if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
   try {
     const runId = await dispatch(env, id);
@@ -704,11 +776,12 @@ async function createJob(req, env) {
   catch (e) {
     await env.DB.prepare("UPDATE jobs SET status='failed', error=?, stage='Could not start', updated_at=? WHERE id=?").bind(String(e.message || e), now(), id).run();
     if (lead) await setLeadAfter(env, lead.id);
+    if (viaDevice) await env.DB.prepare("UPDATE access SET used=MAX(0,used-1), status=CASE WHEN status='used' THEN 'approved' ELSE status END WHERE id=?").bind(deviceId).run(); // didn't start: give it back
     return json({ ok: false, error: String(e.message || e), id }, 502);
   }
-  return json({ ok: true, id });
+  return json({ ok: true, id, via: viaDevice ? "device" : "passcode", left: viaDevice ? Math.max(0, viaDevice.quota - viaDevice.used - 1) : undefined });
 }
-const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort,skill_name";
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort,skill_name,by_name";
 async function listJobs(url, env, admin = false) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
@@ -877,7 +950,8 @@ async function saveSettings(req, env) {
 }
 async function adminInfo(req, env) {
   const admin = await isAdmin(req, env), s = (await getRaw(env, "settings")) || {};
-  return json({ ok: true, admin, has_build_passcode: !!(await getRaw(env, "build_pass")), admin_via_secret: !!env.ADMIN_PASSCODE,
+  const pending = admin ? (await env.DB.prepare("SELECT id, name, requested_at FROM access WHERE status='pending' ORDER BY requested_at DESC LIMIT 20").all()).results : undefined;
+  return json({ ok: true, admin, pending, has_build_passcode: !!(await getRaw(env, "build_pass")), admin_via_secret: !!env.ADMIN_PASSCODE,
     limits: { builds_day: s.builds_day ?? null, tokens_day: s.tokens_day ?? null }, used: await todayUse(env), resets_at: nextReset(env),
     settings: admin ? { budget_usd: s.budget_usd ?? null, budget_tokens: s.budget_tokens ?? null, plan_name: s.plan_name ?? null } : undefined });
 }
@@ -891,8 +965,9 @@ async function adminLogin(req, env) {
     return bad(left > 0 ? `Wrong admin passcode. ${left} tr${left === 1 ? "y" : "ies"} left.` : "Wrong admin passcode. Locked for 15 minutes.", 401);
   }
   await clearFail(env, req, "admin");
-  const exp = Date.now() + 12 * 3600e3, tok = exp + "." + await hmac(await adminSessKey(env), "a" + exp);
-  return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": `sba=${encodeURIComponent(tok)}; Path=/api/; Max-Age=43200; HttpOnly; Secure; SameSite=Strict` } });
+  const ttl = b.remember ? 30 * 864e5 : 12 * 3600e3;
+  const exp = Date.now() + ttl, tok = exp + "." + await hmac(await adminSessKey(env), "a" + exp);
+  return new Response(JSON.stringify({ ok: true }), { headers: { ...JSON_H, "set-cookie": `sba=${encodeURIComponent(tok)}; Path=/api/; Max-Age=${Math.round(ttl / 1e3)}; HttpOnly; Secure; SameSite=Strict` } });
 }
 async function jobResult(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -984,6 +1059,9 @@ export default {
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);
       if (p === "/api/jobs" && m === "GET") return listJobs(url, env, await isAdmin(req, env));
       if (p.startsWith("/api/skills")) return skillsApi(req, env, p, m);
+      if (p === "/api/access/me" && m === "GET") return accessMe(req, env);
+      if (p === "/api/access/request" && m === "POST") return accessRequest(req, env);
+      if (p.startsWith("/api/access")) return accessAdmin(req, env, p, m);
       if (p === "/api/admin/runs" && m === "GET") { if (!(await isAdmin(req, env))) return json({ ok: false, code: "admin", error: "Admin access needed" }, 403); return adminRuns(env); }
       if (p === "/api/jobs" && m === "POST") return createJob(req, env);
       if ((mm = p.match(/^\/api\/jobs\/([\w-]+)\/cancel$/)) && m === "POST") return cancelJob(mm[1], env);

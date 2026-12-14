@@ -85,3 +85,9 @@ npx wrangler dev
 - Admin panel → **Skills**: the built-in stunning-site-builder (from `samplebuild/skill`) plus any skill you import (a `SKILL.md`, or a `.zip` / `.skill` of the folder).
 - **Make default** = the skill every build uses. While unlocked as admin, the **Skill** menu in the build bar picks a skill for a single build; everyone else always gets the default.
 - Imported skills are stored in the Worker (KV) and written into `.claude/skills/<name>` on the runner for that build.
+
+## Request access (no passcode)
+- In the passcode window, **Request access** asks for a name and sends a request from that browser (a signed device cookie).
+- The admin's browser shows a red badge on the Admin button and a toast. Admin panel → **Access requests**: set **Builds allowed** (e.g. 2) and Approve, or Decline.
+- An approved device starts builds without the passcode until it has used its builds (they can run at the same time). Then it locks and has to ask again. Admin can give **+2 builds** or **Remove access** any time. Daily limits still apply.
+- Approved devices never get admin access; the admin panel still needs the admin passcode (optionally remembered for 30 days on the admin's browser).

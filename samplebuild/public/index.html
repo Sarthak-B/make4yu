@@ -518,6 +518,24 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 .drop2 span{color:var(--ink-2);font-size:.78rem}
 .drop2:hover,.drop2.over{border-color:var(--violet);background:var(--vt)}
 .drop2.busy{opacity:.7;pointer-events:none}
+.okband{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--ok-t,rgba(52,211,153,.12));color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 35%,transparent)}
+.okband[hidden]{display:none}
+.okband div{display:grid;gap:2px}.okband b{color:var(--ink)}.okband span{font-size:.8rem;color:var(--ink-2)}
+.acc:empty{display:none}
+.accrow{display:flex;gap:8px;align-items:center;justify-content:center;font-size:.84rem;color:var(--ink-2);flex-wrap:wrap}
+.linkbtn{color:var(--violet-2);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.reqbox{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg-2)}
+.reqbox label{display:grid;gap:6px;font-size:.82rem;color:var(--ink-2)}
+.waitbox{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--vt);border:1px solid color-mix(in srgb,var(--violet) 35%,transparent)}
+.waitbox div{display:grid;gap:2px}.waitbox span:not(.spin){font-size:.8rem;color:var(--ink-2)}
+.waitbox .spin{width:14px;height:14px;margin-top:3px;border-radius:50%;border:2px solid var(--violet);border-right-color:transparent;animation:spin .8s linear infinite;flex:none}
+#adminBtn{position:relative}
+#adminBtn .badge{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--err);color:#fff;font:700 .68rem/18px system-ui;text-align:center;box-shadow:0 0 0 2px var(--bg);animation:pop .4s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{transform:scale(0)}to{transform:scale(1)}}
+.accq{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.accq input{width:72px;padding:7px 10px;border-radius:10px;text-align:center;font-weight:700}
+.accq small{color:var(--ink-2);font-size:.75rem}
+.crow2.pend{border-color:color-mix(in srgb,var(--violet) 55%,var(--line));box-shadow:0 0 0 3px var(--vt)}
 /* passcode + admin */
 .pc{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 32px));height:max-content;background:var(--surface);border:1px solid var(--line-2);border-radius:22px;padding:26px;display:grid;gap:14px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:pcIn .4s var(--spring,cubic-bezier(.3,1.4,.5,1))}
 .pc .lockico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--vt);color:var(--violet-2)}
@@ -691,8 +709,10 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
   <div id="passPick" hidden><span class="bb-k">Build with</span><div class="cseg" id="passSeg" role="radiogroup" aria-label="Which Claude builds it"></div>
     <div class="bb-l2"><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div><div class="mmw" data-mm="skill"></div></div><div class="cinfo" id="passInfo"></div></div>
   <div class="quota" id="passQuota"></div>
-  <input type="password" id="passIn" placeholder="Passcode" autocomplete="off" required>
+  <div class="okband" id="passOk" hidden></div>
+  <input type="password" id="passIn" placeholder="Passcode" autocomplete="off">
   <div class="err" id="passErr"></div>
+  <div class="acc" id="passAcc"></div>
   <div class="row"><button class="btn btn-g btn-s" type="button" id="passCancel">Cancel</button><button class="btn btn-v btn-s" type="submit" id="passGo">Start build</button></div>
 </form></dialog>
 <dialog id="adminDlg"><div class="sheet adm">
@@ -1001,28 +1021,58 @@ async function makeSample(leadId,prompt,btn){
       const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined,skill_id:ADMIN&&ADMIN.admin?SKILL_PICK:undefined}});
       if(!r.ok&&r.code==="skill"){await loadSkills();return{retry:r.error}}
       if(!r.ok&&r.code==="claude"){await loadClaudes();return{retry:r.error}}
-      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
+      if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="pending"||r.code==="used")return{retry:r.error};if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
       toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
     }catch(e){if(e.message!=="login")toast(e.message);return{done:false}}
     finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
   });
 }
 /* passcode prompt: resolves true when the build started */
-function askPass(title,run){
+let DEV={status:"none",left:0};
+async function loadDev(){const r=await api("/api/access/me").catch(()=>null);if(r&&r.ok)DEV=r;return DEV}
+const uaNice=ua=>{ua=String(ua||"");const b=/Edg\//.test(ua)?"Edge":/OPR\//.test(ua)?"Opera":/Chrome\//.test(ua)?"Chrome":/Firefox\//.test(ua)?"Firefox":/Safari\//.test(ua)?"Safari":"Browser";
+  const o=/iPhone/.test(ua)?"iPhone":/iPad/.test(ua)?"iPad":/Android/.test(ua)?"Android":/Mac OS X/.test(ua)?"Mac":/Windows/.test(ua)?"Windows":/Linux/.test(ua)?"Linux":"";return b+(o?" on "+o:"")};
+let DEV_POLL=null;
+function paintAccess(){
+  const ok=$("#passOk"),inp=$("#passIn"),acc=$("#passAcc"),sub=$("#passSub");
+  const approved=DEV.status==="approved"&&DEV.left>0;
+  ok.hidden=!approved;inp.hidden=approved;
+  if(approved){ok.innerHTML=`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><div><b>This device is approved${DEV.name?" for "+esc(DEV.name):""}</b><span>${DEV.left} of ${DEV.quota} build${DEV.quota==1?"":"s"} left. After that, request access again.</span></div>`;acc.innerHTML="";return}
+  if(DEV.status==="pending"){acc.innerHTML=`<div class="waitbox"><span class="spin"></span><div><b>Request sent${DEV.name?" as "+esc(DEV.name):""}</b><span>Waiting for the admin to approve this device. This window updates by itself.</span></div></div>`;return}
+  const again=DEV.status==="used"||DEV.status==="revoked"||DEV.status==="denied"||(DEV.status==="approved"&&!DEV.left);
+  acc.innerHTML=`<div class="accrow">${again?`<span>${DEV.status==="denied"?"Your last request was declined.":DEV.status==="revoked"?"The admin removed this device's access.":"This device used all its approved builds."}</span>`:"<span>No passcode?</span>"}<button type="button" class="linkbtn" id="accOpen">Request access${again?" again":""}</button></div>`;
+  $("#accOpen").onclick=()=>{acc.innerHTML=`<div class="reqbox"><label>Your name<input type="text" id="accName" maxlength="40" placeholder="So the admin knows who's asking" value="${esc(DEV.name||S.get("sb-myname")||"")}"></label>
+    <div class="row"><button type="button" class="btn btn-g btn-s" id="accBack">Back</button><button type="button" class="btn btn-v btn-s" id="accSend">Send request</button></div></div>`;
+    setTimeout(()=>$("#accName").focus(),40);
+    $("#accBack").onclick=paintAccess;
+    const send=async()=>{const n=$("#accName").value.trim();if(n.length<2){$("#passErr").textContent="Write your name";return}S.set("sb-myname",n);
+      const b=$("#accSend");b.disabled=true;b.innerHTML='<span class="spin"></span>Sending';
+      const r=await api("/api/access/request",{method:"POST",body:{name:n,force:true}});
+      if(!r.ok){$("#passErr").textContent=r.error||"Could not send";b.disabled=false;b.textContent="Send request";return}
+      $("#passErr").textContent="";await loadDev();paintAccess();startDevPoll()};
+    $("#accSend").onclick=send;$("#accName").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();send()}}};
+}
+function startDevPoll(){clearInterval(DEV_POLL);DEV_POLL=setInterval(async()=>{if(!$("#passDlg").open){clearInterval(DEV_POLL);return}
+  const was=DEV.status;await loadDev();if(DEV.status!==was){paintAccess();if(DEV.status==="approved"){toast("Approved! You can start the build now.");$("#passGo").focus()}}if(DEV.status!=="pending")clearInterval(DEV_POLL)},4000)}
+async function askPass(title,run){
   const d=$("#passDlg"),f=$("#passForm"),inp=$("#passIn"),err=$("#passErr"),go=$("#passGo");
-  $("#passSub").innerHTML=`Building a sample for <b>${esc(title)}</b>. Every build needs the passcode.`;
+  $("#passSub").innerHTML=`Building a sample for <b>${esc(title)}</b>. Every build needs the passcode or an approved device.`;
   const L=USAGE&&USAGE.limits,q=[];
   if(L&&L.builds_day!=null)q.push(`<span><b>${Math.max(0,L.builds_day-L.used.builds)}</b> of ${L.builds_day} builds left today</span>`);
   if(L&&L.tokens_day)q.push(`<span><b>${fmtTok(Math.max(0,L.tokens_day-L.used.tokens))}</b> tokens left today</span>`);
   $("#passQuota").innerHTML=q.join("");$("#passQuota").hidden=!q.length;paintPickers();
-  inp.value="";err.textContent="";go.disabled=false;d.showModal();setTimeout(()=>inp.focus(),60);
+  inp.value="";err.textContent="";go.disabled=false;paintAccess();d.showModal();
+  loadDev().then(()=>{paintAccess();if(DEV.status==="pending")startDevPoll();if(!inp.hidden)inp.focus();else go.focus()});
   return new Promise(res=>{
-    const end=v=>{f.onsubmit=null;$("#passCancel").onclick=null;d.oncancel=null;closeDlg(d);res(v)};
+    const end=v=>{clearInterval(DEV_POLL);f.onsubmit=null;$("#passCancel").onclick=null;d.oncancel=null;closeDlg(d);res(v)};
     $("#passCancel").onclick=()=>end(false);
     d.oncancel=e=>{e.preventDefault();end(false)};
-    f.onsubmit=async e=>{e.preventDefault();if(!inp.value)return;go.disabled=true;go.innerHTML='<span class="spin"></span>Checking…';
-      const r=await run(inp.value);go.disabled=false;go.textContent="Start build";
-      if(r.retry||r.fatal){err.textContent=r.retry||r.fatal;f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");inp.select();if(r.fatal)go.disabled=true;return}
+    f.onsubmit=async e=>{e.preventDefault();if(e.submitter&&e.submitter.id!=="passGo")return;
+      const viaDev=!inp.hidden?false:true;if(!viaDev&&!inp.value){err.textContent="Enter the build passcode, or request access below";inp.focus();return}
+      go.disabled=true;go.innerHTML='<span class="spin"></span>'+(viaDev?"Starting…":"Checking…");
+      const r=await run(viaDev?"":inp.value);go.disabled=false;go.textContent="Start build";
+      if(r.retry||r.fatal){err.textContent=r.retry||r.fatal;f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");if(!inp.hidden)inp.select();if(r.fatal)go.disabled=true;await loadDev();paintAccess();return}
+      if(viaDev)loadDev();
       end(!!r.done)};
   });
 }
@@ -1290,9 +1340,48 @@ function wireSkills(){
   });
 }
 
+/* access requests (admin) */
+let ACC_SIG="",SEEN_PEND=new Set(JSON.parse(S.get("sb-seen-pend")||"[]"));
+async function loadAccess(){
+  const box=$("#accBox");if(!box||!$("#adminDlg").open)return;
+  const r=await api("/api/access").catch(()=>null);if(!r||!r.ok)return;
+  const sig=JSON.stringify(r.access);if(sig===ACC_SIG)return;
+  if(box.contains(document.activeElement)&&document.activeElement.matches("input"))return; // don't redraw while typing a number
+  ACC_SIG=sig;const list=r.access;
+  const pend=list.filter(a=>a.status==="pending"),appr=list.filter(a=>a.status==="approved"),rest=list.filter(a=>!["pending","approved"].includes(a.status));
+  box.innerHTML=(pend.length?pend.map(a=>`<div class="crow2 pend" data-acc="${esc(a.id)}"><span class="cav">${esc((a.name||"?")[0].toUpperCase())}</span>
+      <div><b>${esc(a.name)}</b> wants to make samples<div class="meta">${esc(uaNice(a.ua))} · asked ${ago(a.requested_at)}${a.note?` · “${esc(a.note)}”`:""}</div>
+        <div class="accq" style="margin-top:10px"><small>Builds allowed</small><input type="number" min="1" max="50" value="2" data-q aria-label="How many builds">
+        <button type="button" class="btn btn-v btn-s" data-acc-ok>Approve</button><button type="button" class="btn btn-x btn-s" data-acc-no>Decline</button></div>
+        <div class="meta" style="margin-top:6px">They can run that many builds (at the same time if they like). Then this device locks again until they ask again.</div></div></div>`).join("")
+      :`<p class="hint">No one is waiting. When someone taps <b>Request access</b> in the passcode window, they show up here.</p>`)+
+    (appr.length?`<p class="hint" style="margin-top:14px"><b>Approved devices</b></p>`+appr.map(a=>`<div class="crow2" data-acc="${esc(a.id)}"><span class="cav">${esc((a.name||"?")[0].toUpperCase())}</span>
+      <div><b>${esc(a.name)}</b><div class="meta">${esc(uaNice(a.ua))} · ${a.used} of ${a.quota} builds used${a.running?` · <b style="color:var(--violet-2)">${a.running} running</b>`:""} · approved ${ago(a.decided_at)}</div>
+        <div class="accq" style="margin-top:8px"><button type="button" class="btn btn-g btn-s" data-acc-more>+2 builds</button><button type="button" class="btn btn-x btn-s" data-acc-rev>Remove access</button></div></div></div>`).join(""):"")+
+    (rest.length?`<p class="hint" style="margin-top:14px">Recent: ${rest.slice(0,6).map(a=>`${esc(a.name)} (${a.status==="used"?"used all builds":a.status})`).join(", ")}</p>`:"");
+  box.querySelectorAll("[data-acc]").forEach(row=>{const id=row.dataset.acc,a=list.find(x=>x.id===id);
+    const act=async(body,msg)=>{const r=await api("/api/access/"+id,{method:"POST",body});if(r.ok){toast(msg);ACC_SIG="";loadAccess();pollPending()}else toast(r.error||"Could not save")};
+    const ok=row.querySelector("[data-acc-ok]");if(ok)ok.onclick=()=>{const q=Math.max(1,Math.min(50,+row.querySelector("[data-q]").value||2));act({action:"approve",quota:q},`${a.name} can make ${q} sample${q==1?"":"s"}`)};
+    const no=row.querySelector("[data-acc-no]");if(no)no.onclick=()=>act({action:"deny"},"Declined");
+    const more=row.querySelector("[data-acc-more]");if(more)more.onclick=()=>act({action:"approve",quota:(a.quota-a.used)+2},`${a.name} now has ${(a.quota-a.used)+2} builds`);
+    const rev=row.querySelector("[data-acc-rev]");if(rev)rev.onclick=()=>{if(confirm(`Remove ${a.name}'s access?`))act({action:"revoke"},"Access removed")};
+  });
+}
+// badge on the admin button + a toast when someone new asks (only in the admin's browser)
+async function pollPending(){
+  if(!ADMIN||!ADMIN.admin)return;
+  const r=await api("/api/admin").catch(()=>null);if(!r||!r.ok||!r.admin)return;
+  ADMIN.pending=r.pending||[];const btn=$("#adminBtn");let bd=btn.querySelector(".badge");
+  if(ADMIN.pending.length){if(!bd){bd=document.createElement("i");bd.className="badge";btn.appendChild(bd)}bd.textContent=ADMIN.pending.length;btn.title=ADMIN.pending.length+" access request"+(ADMIN.pending.length>1?"s":"")}
+  else if(bd)bd.remove();
+  for(const p of ADMIN.pending)if(!SEEN_PEND.has(p.id+p.requested_at)){SEEN_PEND.add(p.id+p.requested_at);toast(`${p.name} is asking to make samples. Open Admin to approve.`)}
+  S.set("sb-seen-pend",JSON.stringify([...SEEN_PEND].slice(-50)));
+}
+setInterval(pollPending,20000);
+
 /* admin */
 let ADMIN=null;
-async function loadAdmin(){const r=await api("/api/admin").catch(()=>null);if(r&&r.ok){ADMIN=r;$("#adminBtn").classList.toggle("on",!!r.admin);
+async function loadAdmin(){const r=await api("/api/admin").catch(()=>null);if(r&&r.ok){ADMIN=r;$("#adminBtn").classList.toggle("on",!!r.admin);if(r.admin)setTimeout(pollPending,50);
   if(r.admin){const c=await api("/api/claudes").catch(()=>null);if(c&&c.ok){ADMIN.claudes=c.claudes;setClaudes(c.claudes)}
     await loadSkills();
     if(!SKILL)api("/api/skill").then(k=>{if(k&&k.ok){SKILL=k;const f=$("#skillBox");if(f){f.innerHTML=skillHtml();wireSkills()}}}).catch(()=>{})}
@@ -1305,20 +1394,21 @@ function renderAdmin(){
     $("#admSub").textContent="Only the admin can change limits, passcodes and budget.";
     box.innerHTML=`<form class="pc" id="admLogin" style="position:static;margin:0;width:100%;box-shadow:none;animation:none">
       <div class="lockico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9 4.6-.7 8-4 8-9V6z"/></svg></div>
-      <h3>Admin passcode</h3><p>Unlocks limits and passcodes on this device for 12 hours.</p>
+      <h3>Admin passcode</h3><p>Unlocks limits, passcodes and access requests on this browser.</p>
       <input type="password" id="admPass" placeholder="Admin passcode" autocomplete="current-password" required>
+      <label style="display:flex;gap:8px;align-items:center;font-size:.82rem;color:var(--ink-2)"><input type="checkbox" id="admRemember" checked style="width:auto;accent-color:var(--violet)"> Keep me signed in as admin on this browser for 30 days</label>
       <div class="err" id="admErr"></div>
       <div class="row"><button class="btn btn-v btn-s" type="submit">Unlock</button></div></form>
       ${a.limits?`<div class="today"><div><span>Builds today</span><b>${a.used.builds}${a.limits.builds_day!=null?" / "+a.limits.builds_day:""}</b></div><div><span>Tokens today</span><b>${fmtTok(a.used.tokens)}${a.limits.tokens_day?" / "+fmtTok(a.limits.tokens_day):""}</b></div></div>`:""}`;
     setTimeout(()=>$("#admPass")&&$("#admPass").focus(),80);
     $("#admLogin").onsubmit=async e=>{e.preventDefault();const f=e.currentTarget;
-      const r=await fetch("/api/admin/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({passcode:$("#admPass").value})}).then(r=>r.json()).catch(()=>({ok:false,error:"Network error"}));
+      const r=await fetch("/api/admin/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({passcode:$("#admPass").value,remember:$("#admRemember").checked})}).then(r=>r.json()).catch(()=>({ok:false,error:"Network error"}));
       if(!r.ok){$("#admErr").textContent=r.error||"Wrong passcode";f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");return}
       toast("Admin unlocked");await loadAdmin();renderAdmin()};
     return;
   }
   const L=a.limits||{},st=a.settings||{};
-  $("#admSub").textContent="You're the admin on this device for 12 hours.";
+  $("#admSub").textContent="You're the admin on this browser.";
   box.innerHTML=`<form id="admForm" style="display:grid;gap:18px">
     <div class="today"><div><span>Builds today</span><b>${a.used.builds}${L.builds_day!=null?" / "+L.builds_day:""}</b></div><div><span>Tokens today</span><b>${fmtTok(a.used.tokens)}${L.tokens_day?" / "+fmtTok(L.tokens_day):""}</b></div></div>
     <fieldset><legend>Daily limits</legend>
@@ -1326,6 +1416,7 @@ function renderAdmin(){
       <label>Tokens per day<input type="text" inputmode="numeric" id="aTokens" value="${L.tokens_day??""}" placeholder="e.g. 20000000"></label></div>
       <p class="hint">New builds are refused once a limit is used up, and a running build is stopped the moment the day's tokens reach the limit. Limits reset at midnight India time. Leave a box empty for no limit.</p>
     </fieldset>
+    <fieldset><legend>Access requests</legend><div id="accBox"><p class="hint">Loading…</p></div></fieldset>
     ${runsHtml()}
     ${claudesHtml(a)}
     <fieldset><legend>Build passcode</legend>
@@ -1345,7 +1436,7 @@ function renderAdmin(){
     <div class="err" id="aErr"></div>
     <div class="row" style="display:flex;gap:10px;justify-content:space-between"><button class="btn btn-g btn-s" type="button" id="aLock">Lock admin</button><button class="btn btn-v btn-s" type="submit">Save changes</button></div>
   </form>`;
-  wireClaudes(a);wireSkills();clearInterval(RUNS_T);loadRuns();RUNS_T=setInterval(loadRuns,4000);
+  wireClaudes(a);wireSkills();ACC_SIG="";clearInterval(RUNS_T);loadRuns();loadAccess();RUNS_T=setInterval(()=>{loadRuns();loadAccess()},4000);
   $("#aLock").onclick=async()=>{await fetch("/api/admin/logout");await loadAdmin();renderAdmin();toast("Admin locked")};
   $("#admForm").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.closest(".crow2,.cmini")){e.preventDefault();const r=e.target.closest(".crow2");if(r&&e.target.matches("[data-cname]"))r.querySelector("[data-crename]").click()}});
   $("#admForm").onsubmit=async e=>{e.preventDefault();$("#aErr").textContent="";
@@ -1376,7 +1467,7 @@ function jobHtml(j){
   const gs=j.gh_state||"";
   return `<li class="job${live?" active":""} ${esc(j.status)}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
-    ${j.claude_name||j.req_model?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":"",j.skill_name&&j.skill_name!=="stunning-site-builder"?"skill: "+j.skill_name:""].filter(Boolean).join(" · "))}</span>`:""}
+    ${j.claude_name||j.req_model||j.by_name?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":"",j.skill_name&&j.skill_name!=="stunning-site-builder"?"skill: "+j.skill_name:"",j.by_name?"by "+j.by_name:""].filter(Boolean).join(" · "))}</span>`:""}
     ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Stopping the build…":(j.phase||"Building on GitHub"))}</div><div class="bar"><i></i></div>`:""}
     ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
     ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}
