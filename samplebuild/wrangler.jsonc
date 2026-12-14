@@ -2,7 +2,7 @@
   // samplebuild.make4yu.com — leads from LeadScout + one-click sample builds (Claude Code in GitHub Actions)
   // Cloudflare: Workers & Pages → Create → Import a repository → Sarthak-B/make4yu, root directory "samplebuild".
   // The D1 database and KV namespace below are created automatically on the first deploy.
-  "name": "samplebuild",
+  "name": "make4yu",  // must match the Worker name in Cloudflare
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": {
