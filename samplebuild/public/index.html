@@ -853,7 +853,7 @@ $("#usage").addEventListener("click",e=>{if(e.target.closest("[data-budget]"))op
 /* custom dropdowns (keep the real <select> for state) */
 const CHK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 let DD_OPEN=null;
-function closeDD(){if(DD_OPEN){DD_OPEN.classList.remove("open");DD_OPEN.querySelector(".dd-btn").setAttribute("aria-expanded","false");DD_OPEN=null}}
+function closeDD(){if(DD_OPEN){NAV.menuClosed("dd");DD_OPEN.classList.remove("open");DD_OPEN.querySelector(".dd-btn").setAttribute("aria-expanded","false");DD_OPEN=null}}
 function enhanceSelect(sel,opts={}){
   if(sel._dd)return sel._dd;
   const label=sel.dataset.dd||"",wrap=document.createElement("div");wrap.className="dd"+(opts.small?" sm":"");
@@ -870,7 +870,7 @@ function enhanceSelect(sel,opts={}){
   }
   function place(){const r=btn.getBoundingClientRect(),w=Math.max(r.width,200),left=Math.min(r.left,innerWidth-w-10);menu.style.minWidth=w+"px";menu.style.left=Math.max(10,left)+"px";
     const below=innerHeight-r.bottom;if(below<240&&r.top>below){menu.style.top="";menu.style.bottom=(innerHeight-r.top+8)+"px";menu.style.transformOrigin="bottom"}else{menu.style.bottom="";menu.style.top=(r.bottom+8)+"px";menu.style.transformOrigin="top"}}
-  function open(){if(DD_OPEN&&DD_OPEN!==wrap)closeDD();act=sel.selectedIndex;paint();place();wrap.classList.add("open");btn.setAttribute("aria-expanded","true");DD_OPEN=wrap}
+  function open(){NAV.sw=1;if(DD_OPEN&&DD_OPEN!==wrap)closeDD();NAV.sw=0;act=sel.selectedIndex;paint();place();wrap.classList.add("open");btn.setAttribute("aria-expanded","true");DD_OPEN=wrap;NAV.menu("dd",closeDD)}
   function choose(i){if(i!==sel.selectedIndex){sel.selectedIndex=i;sel.dispatchEvent(new Event("change",{bubbles:true}))}paint();closeDD();btn.focus()}
   btn.addEventListener("click",e=>{e.stopPropagation();wrap.classList.contains("open")?closeDD():open()});
   menu.addEventListener("click",e=>{e.stopPropagation();const b=e.target.closest(".dd-opt");if(b)choose(+b.dataset.i)});
@@ -937,8 +937,10 @@ function renderLeads(){
   SEEN=new Set(LEADS.map(l=>l.id));REANIM=false;
 }
 function skeleton(){$("#leads").innerHTML=Array.from({length:5},()=>'<li class="skel"><i></i><div style="display:grid;gap:8px"><i style="width:55%"></i><i style="width:35%"></i></div><i></i></li>').join("")}
-let qT;$("#q").addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(()=>{REANIM=true;loadLeads()},250)});
-["#fLabel","#fWeb","#fStatus","#fSort"].forEach(s=>$(s).addEventListener("change",()=>{REANIM=true;loadLeads()}));
+// typing a search = one step: the first letters add a step, the rest update it, so Back returns to before the search
+let qT;$("#q").addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(()=>{REANIM=true;loadLeads();if(NAV.applying)return;if(!NAV.searching){NAV.searching=1;navPush()}else navReplace()},250)});
+$("#q").addEventListener("change",()=>{NAV.searching=0});
+["#fLabel","#fWeb","#fStatus","#fSort"].forEach(s=>$(s).addEventListener("change",()=>{REANIM=true;loadLeads();NAV.filters(true)}));
 $("#leads").addEventListener("click",e=>{
   const mk=e.target.closest("[data-make]"),vw=e.target.closest("[data-view]"),li=e.target.closest(".lead");
   if(mk){e.stopPropagation();if(activeJobFor(mk.dataset.make)){toast("A sample for this business is already being built");return}mk.classList.add("is-busy");makeSample(mk.dataset.make,"",mk);return}
@@ -1004,7 +1006,7 @@ function openLead(id){
     <textarea id="leadPrompt" placeholder="Anything specific for this sample? e.g. Use a calm blue theme, highlight implants and Sunday hours. (optional)" style="min-height:76px"></textarea>
     <button class="btn btn-v" id="leadMake"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>${jobs.some(j=>j.status==="done")?"Make another sample":jobs.some(j=>["failed","cancelled"].includes(j.status))?"Remake sample":"Make sample"}</button>
   </footer>`;
-  const d=$("#leadDlg");d.showModal();
+  const d=$("#leadDlg");d.dataset.nav=id;if(!d.open)d.showModal();
   d.querySelector("[data-close]").onclick=()=>closeDlg(d);
   if(activeJobFor(id)){const b=$("#leadMake");b.disabled=true;b.classList.add("is-busy");b.innerHTML='<span class="spin"></span>A sample is being built for this business';$("#leadPrompt").disabled=true}
   $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&closeDlg(d));
@@ -1139,10 +1141,10 @@ function paintInfo(){
     el.hidden=false;});
 }
 let MM=null;
-function closeMM(){if(MM){MM.list.remove();MM.btn.setAttribute("aria-expanded","false");MM=null}}
+function closeMM(){if(MM){NAV.menuClosed("mm");MM.list.remove();MM.btn.setAttribute("aria-expanded","false");MM=null}}
 function openMM(btn){
   const kind=btn.dataset.mmopen,c=curC();if(!c&&kind!=="skill")return;
-  if(MM&&MM.btn===btn){closeMM();return}closeMM();
+  if(MM&&MM.btn===btn){closeMM();return}NAV.sw=1;closeMM();NAV.sw=0;
   const list=document.createElement("div");list.className="mm-list";list.setAttribute("role","listbox");
   if(kind==="model"){
     const opt=(id,name,note)=>{const a=id?avOf(c,id):{s:"ok"},st=!id?"":a&&a.s==="no"?'<span class="st2 no">Not available on this plan</span>':a&&a.s==="ok"?'<span class="st2 ok">Available</span>':'<span class="st2 un">Not checked</span>';
@@ -1157,7 +1159,7 @@ function openMM(btn){
   const r=btn.getBoundingClientRect(),h=list.offsetHeight,w=list.offsetWidth;
   const top=r.bottom+6+h>innerHeight-8?Math.max(8,r.top-6-h):r.bottom+6;
   list.style.top=top+"px";list.style.left=Math.max(10,Math.min(r.left,innerWidth-w-10))+"px";
-  btn.setAttribute("aria-expanded","true");MM={btn,list,kind};
+  btn.setAttribute("aria-expanded","true");MM={btn,list,kind};NAV.menu("mm",closeMM);
   list.addEventListener("click",async e=>{
     if(e.target.closest("[data-recheck]")){const b=e.target.closest("[data-recheck]");b.innerHTML='<small style="font-size:.76rem"><span class="spin"></span> Checking…</small>';
       await api(`/api/claudes/${c.id}/check`,{method:"POST"});await loadClaudes();closeMM();openMM($(`[data-mmopen="model"]`));return}
@@ -1535,7 +1537,7 @@ async function loadJobs(){
 function preview(id){
   const j=JOBS.find(x=>x.id===id)||{title:"Sample"};
   $("#prevTitle").textContent=j.title;$("#prevFrame").src=htmlUrl(id);$("#prevOpen").href=htmlUrl(id);$("#prevDl").href=dlUrl(id);
-  $("#prevDlg").showModal();
+  $("#prevDlg").dataset.nav=id;if(!$("#prevDlg").open)$("#prevDlg").showModal();
 }
 $("#prevClose").onclick=()=>closeDlg($("#prevDlg"),()=>{$("#prevFrame").src="about:blank"});
 $$(".seg button").forEach(b=>b.onclick=()=>{$$(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#frame").classList.toggle("m",b.dataset.dev==="m")});
@@ -1564,6 +1566,97 @@ function finishIntro(){
   },wait);
 }
 $("#iskip").onclick=()=>{const i=$("#intro");if(i)i.remove();introDone=true;document.body.classList.remove("pre");document.body.classList.add("ready")};
+/* ===== navigation: every window, menu and filter is a step in browser history =====
+   Back / Forward (buttons, keyboard, mouse side buttons, trackpad and phone swipe gestures) close or reopen exactly one step. */
+const NAV={stack:[],sw:0,fromNav:0,reopening:0,busy:0,q:[],ready:false};
+history.scrollRestoration="manual";
+const DLGS={leadDlg:"lead",prevDlg:"sample",adminDlg:"admin",passDlg:"build"};
+const FDEF={q:"",label:"",web:"",status:"",sort:"score"};
+function fState(){const o={q:$("#q").value.trim(),label:$("#fLabel").value,web:$("#fWeb").value,status:$("#fStatus").value,sort:$("#fSort").value};return o}
+function navUrl(){
+  const f=fState(),u=new URLSearchParams();for(const k in FDEF)if(f[k]&&f[k]!==FDEF[k])u.set(k,f[k]);
+  const top=[...NAV.stack].reverse().find(x=>DLGS[x.d.k]&&x.d.k!=="passDlg"),qs=u.toString();
+  const hash=top?"#"+DLGS[top.d.k]+(top.d.a?"="+encodeURIComponent(top.d.a):""):"";
+  return location.pathname+(qs?"?"+qs:"")+hash;
+}
+const navState=()=>({sb:1,ov:NAV.stack.map(x=>x.d),f:fState(),y:scrollY});
+function navPush(){if(!NAV.ready)return;if(NAV.busy){NAV.q.push(1);return}history.pushState(navState(),"",navUrl())}
+function navReplace(){if(!NAV.ready)return;history.replaceState(navState(),"",navUrl())}
+function navBack(){NAV.busy++;history.back();clearTimeout(NAV.bt);NAV.bt=setTimeout(()=>{if(NAV.busy){NAV.busy=0;flushQ()}},700)}
+function flushQ(){const n=NAV.q.length;NAV.q=[];if(n)history.pushState(navState(),"",navUrl())}
+NAV.open=d=>{NAV.stack.push({d});if(NAV.reopening)return navReplace();navPush()};
+NAV.closedByUI=k=>{const i=NAV.stack.map(x=>x.d.k).lastIndexOf(k);if(i<0)return;
+  if(i===NAV.stack.length-1){NAV.stack.pop();navBack()}else{NAV.stack.splice(i,1);navReplace()}};
+NAV.menu=(k,close)=>{const top=NAV.stack[NAV.stack.length-1];
+  if(top&&top.menu){top.d={k};top.close=close;return navReplace()}   // switching menus: reuse the step
+  NAV.stack.push({d:{k},menu:1,close});navPush()};
+NAV.menuClosed=k=>{if(NAV.sw||NAV.fromNav)return;NAV.closedByUI(k)};
+NAV.filters=push=>{if(NAV.applying)return;const top=NAV.stack[NAV.stack.length-1];
+  if(push&&top&&top.menu){NAV.stack.pop();return navReplace()} // chosen from a menu: the choice takes over the menu's step
+  push?navPush():navReplace()};
+// watch every dialog: opening pushes a step, closing from the page goes back one step
+Object.keys(DLGS).forEach(id=>{const d=document.getElementById(id);
+  new MutationObserver(()=>{
+    if(d.open&&!d._navOpen){d._navOpen=1;NAV.open({k:id,a:d.dataset.nav||null})}
+    else if(!d.open&&d._navOpen){d._navOpen=0;if(d._navClosing){d._navClosing=0;return}NAV.closedByUI(id)}
+  }).observe(d,{attributes:true,attributeFilter:["open"]});
+});
+function closeItem(it){
+  if(it.menu){NAV.fromNav++;try{it.close()}finally{NAV.fromNav--}return}
+  const d=document.getElementById(it.d.k);if(!d||!d.open)return;
+  d._navClosing=1;d.dispatchEvent(new Event("cancel",{cancelable:true}));
+  setTimeout(()=>{if(d.open&&!d.classList.contains("closing")){d.close()}},50);
+}
+async function reopen(d){
+  NAV.reopening++;
+  try{
+    if(d.k==="leadDlg"&&LEADS.some(l=>l.id===d.a)){openLead(d.a);return true}
+    if(d.k==="prevDlg"&&d.a){preview(d.a);return true}
+    if(d.k==="adminDlg"){await openAdmin();return true}
+    return false; // menus and the passcode window aren't reopened by Forward
+  }finally{await new Promise(r=>setTimeout(r,30));NAV.reopening--} // let the dialog watcher see the reopen first
+}
+function applyFilters(f){
+  if(!f)return;const cur=fState();if(JSON.stringify(cur)===JSON.stringify({...FDEF,...f}))return;
+  NAV.applying=1;
+  $("#q").value=f.q||"";$("#fLabel").value=f.label||"";$("#fWeb").value=f.web||"";$("#fStatus").value=f.status||"";$("#fSort").value=f.sort||"score";
+  seg.querySelectorAll("button").forEach(x=>x.setAttribute("aria-checked",x.dataset.v===(f.label||"")));requestAnimationFrame(moveKnob);
+  $$("select[data-dd]").forEach(s=>s._dd&&s._dd.refresh&&s._dd.refresh());
+  REANIM=true;loadLeads();NAV.applying=0;
+}
+addEventListener("popstate",async e=>{
+  const st=e.state&&e.state.sb?e.state:{ov:[],f:null};
+  NAV.searching=0;
+  if(NAV.busy){NAV.busy--;if(!NAV.busy)flushQ();applyFilters(st.f);return}   // our own "back" after closing something on the page
+  const want=st.ov||[];let k=0;
+  while(k<NAV.stack.length&&k<want.length&&NAV.stack[k].d.k===want[k].k&&(NAV.stack[k].d.a||null)===(want[k].a||null))k++;
+  const extra=NAV.stack.splice(k);for(const it of extra.reverse())closeItem(it);
+  for(let i=k;i<want.length;i++){
+    if(!(await reopen(want[i]))){navReplace();break}
+  }
+  applyFilters(st.f);
+});
+// gestures inside the page: swipe a side sheet to the right or a centred window down to close it (same as Back)
+(function(){let sx=0,sy=0,el=null,dx=0,dy=0,kind="";
+  document.addEventListener("touchstart",e=>{const t=e.touches[0];el=e.target.closest(".sheet,.pc,.prev");if(!el)return;
+    const sc=e.target.closest(".body,.rlog,.term,.mm-list,input,textarea,iframe");if(sc&&sc.scrollTop>0&&!el.classList.contains("sheet")){el=null;return}
+    kind=el.classList.contains("sheet")?"x":"y";sx=t.clientX;sy=t.clientY;dx=dy=0;el.style.transition="none"},{passive:true});
+  document.addEventListener("touchmove",e=>{if(!el)return;const t=e.touches[0];dx=t.clientX-sx;dy=t.clientY-sy;
+    if(kind==="x"&&dx>0&&Math.abs(dx)>Math.abs(dy))el.style.transform=`translateX(${dx}px)`;
+    else if(kind==="y"&&dy>0&&Math.abs(dy)>Math.abs(dx)&&!e.target.closest(".body,.rlog"))el.style.transform=`translateY(${dy}px)`},{passive:true});
+  document.addEventListener("touchend",()=>{if(!el)return;const me=el,go=kind==="x"?dx>90:dy>110;el=null;me.style.transition="transform .25s ease";
+    if(go){const d=me.closest("dialog");me.style.transform=kind==="x"?"translateX(100%)":"translateY(110%)";setTimeout(()=>{d&&d.dispatchEvent(new Event("cancel",{cancelable:true}));setTimeout(()=>{me.style.transform="";me.style.transition=""},300)},200)}
+    else{me.style.transform="";setTimeout(()=>{me.style.transition=""},260)}},{passive:true});
+})();
+// Escape closes the topmost menu first (the browser already sends Escape to the open window)
+async function navInit(){
+  const u=new URLSearchParams(location.search),f={};for(const k in FDEF)if(u.get(k))f[k]=u.get(k);
+  if(Object.keys(f).length){NAV.ready=false;applyFilters({...FDEF,...f})}
+  const hash=decodeURIComponent(location.hash.slice(1)),m=hash.match(/^(lead|sample|admin)(?:=(.+))?$/);
+  NAV.ready=true;history.replaceState({sb:1,ov:[],f:fState(),y:scrollY},"",navUrl());
+  if(m){if(m[1]==="lead"&&m[2])openLead(m[2]);else if(m[1]==="sample"&&m[2])preview(m[2]);else if(m[1]==="admin")openAdmin()}
+}
+
 async function start(){
   let me;try{me=await api("/api/me")}catch{finishIntro();return}
   if(!me.ok){finishIntro();return}ME=me;
@@ -1572,7 +1665,7 @@ async function start(){
   if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
   resetFilters();setTimeout(moveKnob,400);document.fonts&&document.fonts.ready.then(moveKnob);
   skeleton();finishIntro();
-  await loadJobs();await loadLeads();loadAdmin();loadDev();loadClaudes(true);setInterval(()=>loadClaudes(true),120000);
+  await loadJobs();await loadLeads();navInit();loadAdmin();loadDev();loadClaudes(true);setInterval(()=>loadClaudes(true),120000);
   clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
 }
 start();
