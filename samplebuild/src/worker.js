@@ -71,8 +71,9 @@ function cityFrom(addr) {
   const parts = String(addr || "").split(",").map(s => s.replace(/\b\d{5,6}\b/g, "").trim()).filter(p => p && !STATES.test(p) && !/^[A-Z]{2}$/.test(p) && !/^\d+$/.test(p));
   return parts.length ? parts[parts.length - 1] : "";
 }
+const fallbackId = l => "lead_" + slugify(l.name) + "_" + slugify(l.address).slice(0, 20);
 function normLead(l) {
-  const id = String(l.place_id || l.placeId || l.id || l._id || "").slice(0, 200) || ("lead_" + slugify(l.name) + "_" + slugify(l.address).slice(0, 20));
+  const id = String(l.place_id || l.placeId || l.id || l._id || "").slice(0, 200) || fallbackId(l);
   const a = l.analysis || null;
   const extra = {
     openingHours: l.openingHours || [], lat: l.lat, lng: l.lng, sourceUrl: l.sourceUrl, intentSignal: l.intentSignal,
@@ -98,11 +99,25 @@ function normLead(l) {
     extra: JSON.stringify(extra),
   };
 }
-async function ingest(req, env) {
-  if (!keyOk(req, env.INGEST_KEY)) return bad("bad ingest key", 401);
+async function ingest(req, env, trusted = false) {
+  if (!trusted && !keyOk(req, env.INGEST_KEY)) return bad("bad ingest key", 401);
   let body; try { body = await req.json(); } catch { return bad("send JSON"); }
   const list = (Array.isArray(body) ? body : body.leads || (body.lead ? [body.lead] : [])).filter(l => l && l.name);
   if (!list.length) return json({ ok: true, saved: 0 });
+  // A lead imported from a CSV has no Google place id yet. When LeadScout later sends the same
+  // business with its place id, move the old row (and its samples) to the real id instead of duplicating it.
+  const moves = list.filter(l => l.place_id || l.placeId).map(l => [String(l.place_id || l.placeId).slice(0, 200), fallbackId(l)]);
+  for (let i = 0; i < moves.length; i += 40) {
+    const part = moves.slice(i, i + 40);
+    const { results } = await env.DB.prepare(`SELECT id FROM leads WHERE id IN (${part.map(() => "?").join(",")})`).bind(...part.map(m => m[1])).all();
+    const have = new Set(results.map(r => r.id));
+    const st = [];
+    for (const [real, old] of part) if (have.has(old)) {
+      st.push(env.DB.prepare("UPDATE leads SET id=? WHERE id=? AND NOT EXISTS (SELECT 1 FROM leads WHERE id=?)").bind(real, old, real));
+      st.push(env.DB.prepare("UPDATE jobs SET lead_id=? WHERE lead_id=?").bind(real, old));
+    }
+    if (st.length) await env.DB.batch(st);
+  }
   const t = now();
   const sql = `INSERT INTO leads (id,name,category,address,city,phone,email,rating,review_count,maps_url,website_url,website_status,
       lead_score,score_label,source,search_query,analysis,extra,status,created_at,updated_at)
@@ -282,6 +297,7 @@ export default {
 
       // everything below needs the dashboard login (or the ingest key, for scripts)
       if (!(await isAuthed(req, env)) && !keyOk(req, env.INGEST_KEY)) return bad("login", 401);
+      if (p === "/api/import" && m === "POST") return ingest(req, env, true);
       if (p === "/api/me") return json({ ok: true, repo: env.GITHUB_REPO, ready: { github: !!env.GITHUB_TOKEN, build: !!env.BUILD_KEY, ingest: !!env.INGEST_KEY } });
       if (p === "/api/leads" && m === "GET") return listLeads(url, env);
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);

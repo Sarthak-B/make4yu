@@ -81,6 +81,9 @@ textarea:focus,input:focus,select:focus{border-color:var(--violet);box-shadow:0 
 /* filters + leads */
 .lhead{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 0;flex-wrap:wrap}
 .lhead h2{font-size:1.3rem}
+.lh-r{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.imp{cursor:pointer}
+.drop{outline:2px dashed var(--violet);outline-offset:-8px}
 .filters{display:flex;flex-wrap:wrap;gap:12px;padding:16px 20px;border-bottom:1px solid var(--line);align-items:center}
 .search{position:relative;flex:1 1 260px;min-width:0;display:block}
 .search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:var(--ink-3);pointer-events:none;transition:color .2s}
@@ -409,7 +412,7 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
         </form>
 
         <section class="card" data-in style="--d:3">
-          <div class="lhead"><h2>Leads from LeadScout</h2><span class="pill" id="lastSync" style="color:var(--ink-3)"></span></div>
+          <div class="lhead"><h2>Leads from LeadScout</h2><div class="lh-r"><span class="pill" id="lastSync" style="color:var(--ink-3)"></span><label class="btn btn-g btn-s imp" title="Import a LeadScout export (CSV or JSON)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>Import from LeadScout<input type="file" id="impFile" accept=".csv,.json,text/csv,application/json" hidden></label></div></div>
           <div class="filters">
             <label class="search"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="q" autocomplete="off" placeholder="Search name, category, city…" aria-label="Search leads"></label>
             <div class="seg2" id="scoreSeg" role="radiogroup" aria-label="Lead score">
@@ -561,7 +564,8 @@ let SEEN=null,REANIM=true;
 function jobOf(lead){return JOBS.find(j=>j.id===lead.last_job)}
 function renderLeads(){
   const ul=$("#leads");
-  if(!LEADS.length){ul.innerHTML=`<li class="empty"><b>No leads yet</b>Run a search in LeadScout and the leads appear here automatically.<br>Or send them to <code>POST /api/ingest</code>.</li>`;return}
+  if(!LEADS.length){const f=$("#q").value||$("#fLabel").value||$("#fWeb").value||$("#fStatus").value;
+    ul.innerHTML=f?`<li class="empty"><b>No leads match</b>Try another filter or clear the search.</li>`:`<li class="empty"><b>No leads yet</b>New LeadScout searches appear here automatically.<br>For leads you already have, open LeadScout, press <b>Export All</b>, then <label class="btn btn-v btn-s imp" style="margin-top:12px">Import the file here<input type="file" accept=".csv,.json,text/csv,application/json" hidden data-imp></label><br><span style="font-size:.82rem">You can also drop the file anywhere on this list.</span></li>`;return}
   const first=REANIM||!SEEN;const seen=SEEN||new Set();
   ul.innerHTML=LEADS.map((l,k)=>{
     const j=jobOf(l),js=j?j.status:l.job_status;
@@ -587,6 +591,37 @@ $("#leads").addEventListener("click",e=>{
   if(vw){e.stopPropagation();preview(vw.dataset.view);return}
   if(li)openLead(li.dataset.id);
 });
+
+/* import a LeadScout export (CSV from "Export All", or JSON) */
+function parseCSV(t){
+  const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){cell+='"';i++}else q=false}else cell+=c}
+    else if(c==='"')q=true;else if(c===","){row.push(cell);cell=""}
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;row.push(cell);rows.push(row);row=[];cell=""}
+    else cell+=c}
+  if(cell||row.length){row.push(cell);rows.push(row)}
+  const head=(rows.shift()||[]).map(h=>h.trim());
+  return rows.filter(r=>r.some(x=>x.trim())).map(r=>Object.fromEntries(head.map((h,i)=>[h,(r[i]??"").replace(/^'(?=[=+\-@])/,"").trim()])));
+}
+async function importFile(file){
+  if(!file)return;
+  try{
+    const txt=await file.text();let leads;
+    if(/^\s*[\[{]/.test(txt)){const j=JSON.parse(txt);leads=Array.isArray(j)?j:(j.leads||j.data||[])}
+    else leads=parseCSV(txt);
+    leads=leads.filter(l=>l&&l.name).map(l=>({...l,rating:l.rating===""||l.rating==null?undefined:+l.rating,reviewCount:l.reviewCount===""||l.reviewCount==null?undefined:+l.reviewCount,leadScore:l.leadScore===""||l.leadScore==null?0:+l.leadScore}));
+    if(!leads.length){toast("No leads found in that file");return}
+    toast(`Importing ${leads.length} leads…`);let saved=0;
+    for(let i=0;i<leads.length;i+=200){const r=await api("/api/import",{method:"POST",body:{leads:leads.slice(i,i+200)}});if(!r.ok){toast(r.error||"Import failed");return}saved+=r.saved}
+    REANIM=true;resetFilters();await loadLeads();toast(`Imported ${saved} leads`);
+  }catch(e){if(e.message!=="login")toast("Could not read that file: "+e.message)}
+}
+document.addEventListener("change",e=>{if(e.target.id==="impFile"||e.target.matches("[data-imp]")){importFile(e.target.files[0]);e.target.value=""}});
+const leadCard=$("#leads").closest(".card");
+["dragenter","dragover"].forEach(ev=>leadCard.addEventListener(ev,e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes("Files")){e.preventDefault();leadCard.classList.add("drop")}}));
+["dragleave","drop"].forEach(ev=>leadCard.addEventListener(ev,e=>{if(ev==="dragleave"&&leadCard.contains(e.relatedTarget))return;leadCard.classList.remove("drop")}));
+leadCard.addEventListener("drop",e=>{e.preventDefault();importFile(e.dataTransfer.files[0])});
 
 /* lead sheet */
 function openLead(id){
