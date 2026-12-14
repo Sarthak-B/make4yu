@@ -6,7 +6,7 @@
 <title>Sample Builds · make4yu</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#0B120F">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%238B5CF6'/%3E%3Cpath d='M18 44V22l14 13 14-13v22' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="https://make4yu.com/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -27,7 +27,6 @@
 *{box-sizing:border-box;margin:0}
 html{-webkit-text-size-adjust:100%}
 body{font:400 15px/1.5 "Instrument Sans",system-ui,sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:-20% -10% auto auto;width:60vw;height:60vw;background:radial-gradient(closest-side,rgba(139,92,246,.16),transparent);pointer-events:none;z-index:0}
 h1,h2,h3{font-family:"Bricolage Grotesque",sans-serif;letter-spacing:-.02em;line-height:1.05}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0}
@@ -37,8 +36,10 @@ a{color:inherit}
 .top{position:sticky;top:0;z-index:30;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);background:color-mix(in srgb,var(--bg) 82%,transparent);border-bottom:1px solid var(--line)}
 .top .wrap{display:flex;align-items:center;gap:18px;height:68px}
 .brand{display:flex;align-items:center;gap:11px;text-decoration:none;white-space:nowrap}
-.brand i{width:34px;height:34px;border-radius:10px;background:var(--violet);display:grid;place-items:center}
-.brand b{font:800 1.15rem "Bricolage Grotesque";letter-spacing:-.02em}
+.brand .mark{width:34px;height:34px;flex:none;border-radius:10px;box-shadow:0 8px 22px -10px rgba(124,58,237,.7)}
+.brand b{font:800 1.15rem "Bricolage Grotesque";letter-spacing:.06em}
+.b4{color:var(--violet-2)}
+[data-theme="light"] .b4{color:var(--violet)}
 .brand small{display:block;font-size:.68rem;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3);margin-top:1px}
 .top .sp{flex:1}
 .iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line-2);display:grid;place-items:center;transition:background .2s,border-color .2s}
@@ -154,6 +155,151 @@ dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
 .toast.on{transform:translate(-50%,0);opacity:1}
 .hide{display:none!important}
 .mono{font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:220px;overflow:auto;color:var(--ink-2)}
+
+/* ===== motion system ===== */
+:root{--ease:cubic-bezier(.2,.8,.2,1);--ease-io:cubic-bezier(.76,0,.24,1);--spring:cubic-bezier(.34,1.56,.64,1)}
+/* ambient background */
+.amb{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.amb i{position:absolute;border-radius:50%;filter:blur(10px);opacity:.9}
+.amb .o1{width:62vw;height:62vw;right:-18vw;top:-24vw;background:radial-gradient(closest-side,rgba(139,92,246,.22),transparent);animation:drift1 22s ease-in-out infinite alternate}
+.amb .o2{width:48vw;height:48vw;left:-16vw;top:30vh;background:radial-gradient(closest-side,rgba(46,101,83,.28),transparent);animation:drift2 26s ease-in-out infinite alternate}
+.amb .o3{width:36vw;height:36vw;right:8vw;bottom:-18vw;background:radial-gradient(closest-side,rgba(167,139,250,.13),transparent);animation:drift1 30s ease-in-out infinite alternate-reverse}
+[data-theme="light"] .amb .o1{background:radial-gradient(closest-side,rgba(124,58,237,.12),transparent)}
+[data-theme="light"] .amb .o2{background:radial-gradient(closest-side,rgba(46,101,83,.12),transparent)}
+.amb .grid{position:absolute;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:64px 64px;opacity:.35;-webkit-mask:radial-gradient(ellipse at 70% 0%,#000 10%,transparent 60%);mask:radial-gradient(ellipse at 70% 0%,#000 10%,transparent 60%)}
+@keyframes drift1{to{transform:translate(-6vw,8vh) scale(1.08)}}
+@keyframes drift2{to{transform:translate(8vw,-6vh) scale(1.12)}}
+
+/* opening intro */
+.intro{position:fixed;inset:0;z-index:200;display:grid;place-items:center;align-content:center;gap:26px;background:#0A100D;color:#E6DAC1;transition:background-color .7s ease .35s}
+.intro .ifly{display:flex;align-items:center;gap:clamp(14px,2.2vw,26px);transform-origin:0 0;will-change:transform}
+.intro .imark{width:clamp(64px,9vw,104px);height:clamp(64px,9vw,104px);border-radius:24%;overflow:visible;box-shadow:0 30px 70px -24px rgba(124,58,237,.75);animation:mkpop .9s var(--spring) .1s both}
+.intro .imark .mk-m,.intro .imark .mk-4{stroke-dasharray:60;stroke-dashoffset:60;animation:draw .8s var(--ease) forwards}
+.intro .imark .mk-m{animation-delay:.45s}.intro .imark .mk-4{animation-delay:.75s}
+@keyframes mkpop{from{transform:scale(.2) rotate(-18deg);opacity:0}to{transform:none;opacity:1}}
+@keyframes draw{to{stroke-dashoffset:0}}
+.intro .iword{display:flex;max-width:0;overflow:hidden;padding:.12em 0 .18em;margin:-.12em 0 -.18em;animation:wopen 1s var(--ease-io) .6s forwards;font:800 clamp(2.8rem,8vw,6.2rem)/1 "Bricolage Grotesque";letter-spacing:.06em}
+.intro .w{display:inline-block;opacity:0;transform:translateY(.6em) rotate(6deg);filter:blur(6px);animation:wrise .8s var(--ease) forwards;animation-delay:calc(.75s + var(--i)*.06s)}
+.intro .w.b4{color:#A78BFA;animation:wrise .8s var(--ease) forwards,glow 1.6s ease-in-out 1.6s infinite alternate;animation-delay:calc(.75s + var(--i)*.06s),1.6s;text-shadow:0 0 0 rgba(167,139,250,0)}
+@keyframes wopen{to{max-width:6em}}
+@keyframes wrise{to{opacity:1;transform:none;filter:none}}
+@keyframes glow{to{text-shadow:0 0 28px rgba(167,139,250,.75)}}
+.intro .itag{display:flex;align-items:center;gap:14px;font:500 .78rem "Instrument Sans";letter-spacing:.4em;text-transform:uppercase;color:#B9B09C;opacity:0;animation:tagin 1s var(--ease) 1.35s forwards}
+.intro .itag i{width:5px;height:5px;border-radius:50%;background:#8B5CF6}
+@keyframes tagin{from{opacity:0;letter-spacing:.9em}to{opacity:1;letter-spacing:.4em}}
+.intro .ibar{position:absolute;left:50%;bottom:clamp(28px,6vh,60px);width:min(220px,50vw);height:2px;margin-left:calc(min(220px,50vw)/-2);background:rgba(230,218,193,.12);border-radius:2px;overflow:hidden}
+.intro .ibar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#7C3AED,#A78BFA);transform-origin:left;transform:scaleX(0);animation:bar 2.1s var(--ease-io) .2s forwards}
+@keyframes bar{to{transform:scaleX(1)}}
+.intro .iskip{position:absolute;right:20px;top:18px;color:#857F6C;font-size:.8rem;letter-spacing:.2em;text-transform:uppercase;padding:10px}
+.intro .iskip:hover{color:#E6DAC1}
+.intro.fly{background-color:transparent;pointer-events:none}
+.intro.fly .itag,.intro.fly .ibar,.intro.fly .iskip{opacity:0!important;transition:opacity .3s}
+.intro.fly .ifly{transition:transform 1s var(--ease-io)}
+.intro.fly .imark{animation:none;box-shadow:none;transition:box-shadow .6s}
+.intro.fly .w.b4{animation:none;opacity:1;transform:none;filter:none}
+.intro.gone{opacity:0;transition:opacity .35s}
+body.pre [data-brand]{opacity:0}
+[data-brand]{transition:opacity .25s}
+
+/* entrance choreography */
+[data-in]{opacity:0;transform:translateY(26px)}
+body.ready [data-in]{opacity:1;transform:none;transition:opacity .8s var(--ease),transform 1s var(--ease);transition-delay:calc(var(--d,0)*.09s)}
+.leads .lead.enter{animation:rowin .6s var(--ease) both;animation-delay:calc(var(--k,0)*45ms)}
+@keyframes rowin{from{opacity:0;transform:translateX(-14px)}}
+.lead.fresh{animation:rowin .6s var(--ease) both,fresh 2.4s ease 0s 1}
+@keyframes fresh{0%,40%{background:var(--vt)}100%{background:transparent}}
+.job.enter{animation:jobin .6s var(--spring) both}
+@keyframes jobin{from{opacity:0;transform:translateY(14px) scale(.97)}}
+.job.flash-done{animation:flashok 1.8s ease}
+.job.flash-fail{animation:flashbad 1.8s ease}
+@keyframes flashok{0%{box-shadow:0 0 0 0 rgba(61,220,151,.6);background:var(--ok-t)}100%{box-shadow:0 0 0 18px rgba(61,220,151,0)}}
+@keyframes flashbad{0%{box-shadow:0 0 0 0 rgba(255,107,107,.6);background:var(--err-t)}100%{box-shadow:0 0 0 18px rgba(255,107,107,0)}}
+
+/* lead rows */
+.lead{position:relative}
+.lead::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--violet);transform:scaleY(0);transition:transform .35s var(--ease)}
+.lead:hover::before{transform:none}
+.lead .lname{transition:transform .35s var(--ease)}
+.lead:hover .lname{transform:translateX(4px)}
+.score.HOT::after{content:"";position:absolute;inset:-3px;border-radius:17px;border:2px solid var(--hot);opacity:0;animation:ring 2.4s ease-out infinite}
+@keyframes ring{0%{opacity:.7;transform:scale(.92)}100%{opacity:0;transform:scale(1.18)}}
+
+/* stats: spotlight + lift */
+.stat{position:relative;overflow:hidden;transition:transform .35s var(--ease),border-color .35s}
+.stat:hover{transform:translateY(-3px);border-color:var(--line-2)}
+.stat.spot::before{content:"";position:absolute;inset:0;background:radial-gradient(240px circle at var(--x,50%) var(--y,0%),rgba(139,92,246,.16),transparent 60%);opacity:0;transition:opacity .3s}
+.stat.spot:hover::before{opacity:1}
+.stat b{transition:color .3s}
+.stat b.bump{animation:bump .5s var(--spring)}
+@keyframes bump{40%{transform:scale(1.18)}}
+
+/* composer: rotating gradient edge */
+@property --a{syntax:"<angle>";initial-value:0deg;inherits:false}
+.composer::after{background:conic-gradient(from var(--a),var(--violet),transparent 25%,transparent 50%,var(--violet-2) 75%,transparent 90%,var(--violet));animation:spinA 6s linear infinite;opacity:.75}
+@keyframes spinA{to{--a:360deg}}
+.composer h2 svg{animation:twinkle 3s ease-in-out infinite}
+@keyframes twinkle{50%{transform:rotate(90deg) scale(1.15)}}
+.chip{transition:all .25s var(--ease)}
+.chip:hover{transform:translateY(-2px)}
+
+/* buttons */
+.btn-v{position:relative;overflow:hidden;isolation:isolate}
+.btn-v::after{content:"";position:absolute;top:0;bottom:0;left:-60%;width:40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.35),transparent);transform:skewX(-20deg);transition:left .7s var(--ease);z-index:-1}
+.btn-v:hover::after{left:130%}
+.btn:hover{transform:translateY(-1px)}
+.btn .spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite}
+.iconbtn{transition:background .2s,border-color .2s,transform .3s var(--spring)}
+.iconbtn:hover{transform:rotate(-8deg) scale(1.06)}
+#themeBtn svg{transition:transform .6s var(--spring)}
+#themeBtn.turn svg{transform:rotate(360deg)}
+
+/* live pill */
+.pill.live{background:var(--ok-t);color:var(--ok)}
+.pill.live i{width:7px;height:7px;border-radius:50%;background:currentColor;position:relative}
+.pill.live i::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2px solid currentColor;animation:ring 1.8s ease-out infinite}
+.pill.live.off{background:var(--warm-t);color:var(--warm)}
+
+/* skeleton */
+.skel{display:grid;grid-template-columns:52px 1fr 110px;gap:14px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--line)}
+.skel i{display:block;height:12px;border-radius:8px;background:linear-gradient(90deg,var(--surface-2),var(--raise),var(--surface-2));background-size:200% 100%;animation:shim 1.2s linear infinite}
+.skel i:first-child{height:52px;border-radius:15px}
+@keyframes shim{to{background-position:-200% 0}}
+
+/* dialogs */
+dialog[open]::backdrop{animation:fadein .3s ease}
+@keyframes fadein{from{opacity:0}}
+dialog.closing .sheet{animation:out .28s var(--ease-io) forwards}
+dialog.closing::backdrop{animation:fadeout .28s ease forwards}
+@keyframes out{to{transform:translateX(60px);opacity:0}}
+@keyframes fadeout{to{opacity:0}}
+.prev{animation:zoomin .45s var(--ease)}
+@keyframes zoomin{from{opacity:0;transform:scale(.97)}}
+dialog.closing .prev{animation:zoomout .25s ease forwards}
+@keyframes zoomout{to{opacity:0;transform:scale(.98)}}
+.sheet .body>*{animation:rowin .5s var(--ease) both}
+.sheet .body>*:nth-child(2){animation-delay:.06s}.sheet .body>*:nth-child(3){animation-delay:.12s}.sheet .body>*:nth-child(4){animation-delay:.18s}.sheet .body>*:nth-child(5){animation-delay:.24s}
+.toast{transition:transform .5s var(--spring),opacity .3s}
+
+/* theme switch wipe (View Transitions) */
+::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
+html.vt-run::view-transition-new(root){animation:vtreveal .7s var(--ease-io)}
+@keyframes vtreveal{from{clip-path:circle(0 at var(--tx) var(--ty))}to{clip-path:circle(var(--tr) at var(--tx) var(--ty))}}
+html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!important}
+
+/* login */
+.login form{position:relative;overflow:hidden}
+.login form::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:conic-gradient(from var(--a),transparent,var(--violet),transparent 40%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;animation:spinA 5s linear infinite;pointer-events:none}
+.login form.shake{animation:shake .45s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.login .brand .mark{width:44px;height:44px;border-radius:13px}
+
+@media (prefers-reduced-motion:reduce){
+  .intro{display:none}
+  body.pre [data-brand]{opacity:1}
+  [data-in]{opacity:1!important;transform:none!important}
+  .amb i,.composer::after,.login form::before{animation:none!important}
+}
+
 @media (max-width:1100px){.grid{grid-template-columns:minmax(0,1fr)}.rail{position:static}.rail .card{max-height:none}}
 @media (max-width:1100px) and (min-width:641px){.filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr)}.filters input[type=search]{grid-column:1/-1}}
 @media (max-width:640px){
@@ -170,11 +316,21 @@ dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
+<body class="pre">
+<div class="amb" aria-hidden="true"><i class="o1"></i><i class="o2"></i><i class="o3"></i><span class="grid"></span></div>
+<div class="intro" id="intro" aria-hidden="true">
+  <div class="ifly" id="ifly">
+    <svg class="mark imark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="m4i" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2EAD9"/><stop offset="1" stop-color="#D9CBAE"/></linearGradient></defs><rect class="mk-bg" width="32" height="32" rx="9" fill="url(#m4i)"/><path class="mk-m" d="M8 24V9l8 9" fill="none" stroke="#0E261B" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path class="mk-4" d="M16 18l8-9v15M16 18h10.5" fill="none" stroke="#7C3AED" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="iword" id="iword"><span class="w" style="--i:0">m</span><span class="w" style="--i:1">a</span><span class="w" style="--i:2">k</span><span class="w" style="--i:3">e</span><span class="w b4" style="--i:4">4</span><span class="w" style="--i:5">y</span><span class="w" style="--i:6">u</span></div>
+  </div>
+  <div class="itag"><span>Sample builds</span><i></i><span>Make it happen.</span></div>
+  <div class="ibar"><i></i></div>
+  <button class="iskip" type="button" id="iskip">Skip</button>
+</div>
 
 <section class="login hide" id="login">
-  <form class="card" id="loginForm">
-    <a class="brand"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l7 6.5L19 6v12"/></svg></i><span><b>make4yu</b><small>Sample builds</small></span></a>
+  <form class="card" id="loginForm" data-in style="--d:0">
+    <a class="brand" data-brand><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="m4l" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2EAD9"/><stop offset="1" stop-color="#D9CBAE"/></linearGradient></defs><rect class="mk-bg" width="32" height="32" rx="9" fill="url(#m4l)"/><path class="mk-m" d="M8 24V9l8 9" fill="none" stroke="#0E261B" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path class="mk-4" d="M16 18l8-9v15M16 18h10.5" fill="none" stroke="#7C3AED" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b class="wm">make<span class="b4">4</span>yu</b><small>Sample builds</small></span></a>
     <h1>Welcome back.</h1>
     <p>Leads from LeadScout land here. One tap turns any of them into a sample website.</p>
     <input type="password" id="pw" placeholder="Dashboard password" autocomplete="current-password" required>
@@ -186,33 +342,33 @@ dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
 <div id="app" class="hide">
   <header class="top">
     <div class="wrap">
-      <a class="brand" href="/"><i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 18V6l7 6.5L19 6v12"/></svg></i><span><b>make4yu</b><small>Sample builds</small></span></a>
+      <a class="brand" href="/" data-brand><svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="m4t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F2EAD9"/><stop offset="1" stop-color="#D9CBAE"/></linearGradient></defs><rect class="mk-bg" width="32" height="32" rx="9" fill="url(#m4t)"/><path class="mk-m" d="M8 24V9l8 9" fill="none" stroke="#0E261B" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path class="mk-4" d="M16 18l8-9v15M16 18h10.5" fill="none" stroke="#7C3AED" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b class="wm">make<span class="b4">4</span>yu</b><small>Sample builds</small></span></a>
       <span class="sp"></span>
-      <span class="pill hide-m" id="sync" style="background:var(--ok-t);color:var(--ok)">● Live</span>
+      <span class="pill hide-m live" id="sync"><i></i><span>Live</span></span>
       <button class="iconbtn" id="themeBtn" aria-label="Switch theme" title="Switch theme"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
       <button class="iconbtn" id="logoutBtn" aria-label="Log out" title="Log out"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
     </div>
   </header>
 
   <main class="wrap">
-    <div class="hello">
+    <div class="hello" data-in style="--d:0">
       <div><h1>Leads in. <em>Samples out.</em></h1><p>Every business LeadScout finds shows up here. Tap <b>Make sample</b> and Claude builds their website with the stunning-site-builder skill. You get the <b>index.html</b>; nothing goes live on its own.</p></div>
       <div class="pill hide" id="setupWarn" style="background:var(--warm-t);color:var(--warm)"></div>
     </div>
 
-    <div class="stats">
-      <div class="stat"><b id="sTotal">0</b><span>leads</span></div>
-      <div class="stat"><b id="sHot" style="color:var(--hot)">0</b><span>hot leads</span></div>
-      <div class="stat"><b id="sNoweb">0</b><span>no proper website</span></div>
-      <div class="stat"><b id="sSampled" style="color:var(--violet-2)">0</b><span>with a sample</span></div>
+    <div class="stats" data-in style="--d:1">
+      <div class="stat spot"><b id="sTotal">0</b><span>leads</span></div>
+      <div class="stat spot"><b id="sHot" style="color:var(--hot)">0</b><span>hot leads</span></div>
+      <div class="stat spot"><b id="sNoweb">0</b><span>no proper website</span></div>
+      <div class="stat spot"><b id="sSampled" style="color:var(--violet-2)">0</b><span>with a sample</span></div>
     </div>
 
     <div class="grid">
       <div>
-        <form class="card composer" id="composer">
+        <form class="card composer" id="composer" data-in style="--d:2">
           <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--violet-2)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Build a sample from a prompt</h2>
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
-          <textarea id="prompt" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
+          <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
           <div class="crow">
             <div class="chips" id="ideas">
               <button type="button" class="chip">Café in Dehradun</button>
@@ -224,20 +380,20 @@ dialog::backdrop{background:rgba(5,8,6,.66);backdrop-filter:blur(4px)}
           </div>
         </form>
 
-        <section class="card">
+        <section class="card" data-in style="--d:3">
           <div class="lhead"><h2>Leads from LeadScout</h2><span class="pill" id="lastSync" style="color:var(--ink-3)"></span></div>
           <div class="filters">
-            <input type="search" id="q" placeholder="Search name, category, city…">
-            <select id="fLabel" aria-label="Lead temperature"><option value="">All temperatures</option><option>HOT</option><option>WARM</option><option>COLD</option></select>
-            <select id="fWeb" aria-label="Website"><option value="">Any website</option><option value="NO_WEBSITE">No website</option><option value="SOCIAL_ONLY">Social only</option><option value="BROKEN">Broken site</option><option value="HAS_WEBSITE">Has a website</option></select>
-            <select id="fStatus" aria-label="Status"><option value="">Any status</option><option value="NEW">New</option><option value="SAMPLING">Building sample</option><option value="SAMPLE_READY">Sample ready</option><option value="SENT">Sample sent</option><option value="REPLIED">Replied</option><option value="WON">Won</option><option value="LOST">Lost</option></select>
-            <select id="fSort" aria-label="Sort"><option value="score">Best leads first</option><option value="new">Newest first</option></select>
+            <input type="search" id="q" autocomplete="off" placeholder="Search name, category, city…">
+            <select id="fLabel" autocomplete="off" aria-label="Lead temperature"><option value="">Any score</option><option>HOT</option><option>WARM</option><option>COLD</option></select>
+            <select id="fWeb" autocomplete="off" aria-label="Website"><option value="">Any website</option><option value="NO_WEBSITE">No website</option><option value="SOCIAL_ONLY">Social only</option><option value="BROKEN">Broken site</option><option value="HAS_WEBSITE">Has a website</option></select>
+            <select id="fStatus" autocomplete="off" aria-label="Status"><option value="">Any status</option><option value="NEW">New</option><option value="SAMPLING">Building sample</option><option value="SAMPLE_READY">Sample ready</option><option value="SENT">Sample sent</option><option value="REPLIED">Replied</option><option value="WON">Won</option><option value="LOST">Lost</option></select>
+            <select id="fSort" autocomplete="off" aria-label="Sort"><option value="score">Best leads first</option><option value="new">Newest first</option></select>
           </div>
           <ul class="leads" id="leads"></ul>
         </section>
       </div>
 
-      <aside class="rail">
+      <aside class="rail" data-in style="--d:2">
         <div class="card">
           <h2>Builds <span class="pill" id="activeCount" style="background:var(--vt);color:var(--violet-2)">0 running</span></h2>
           <ul class="jobs" id="jobs"></ul>
@@ -266,10 +422,22 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 let LEADS=[],JOBS=[],ME=null,timerJobs,timerLeads;
 const S={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
 const theme=S.get("sb-theme");if(theme)document.documentElement.dataset.theme=theme;
-$("#themeBtn").onclick=()=>{const t=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=t;S.set("sb-theme",t)};
+$("#themeBtn").onclick=e=>{
+  const root=document.documentElement,t=root.dataset.theme==="dark"?"light":"dark";
+  const btn=$("#themeBtn");btn.classList.remove("turn");void btn.offsetWidth;btn.classList.add("turn");
+  const apply=()=>{root.dataset.theme=t;S.set("sb-theme",t);const m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==="dark"?"#0B120F":"#F5F1E8"};
+  if(!document.startViewTransition||matchMedia("(prefers-reduced-motion:reduce)").matches){root.classList.add("theme-fade");apply();setTimeout(()=>root.classList.remove("theme-fade"),500);return}
+  const r=btn.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+  root.style.setProperty("--tx",x+"px");root.style.setProperty("--ty",y+"px");root.style.setProperty("--tr",Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y))+"px");
+  root.classList.add("vt-run");const vt=document.startViewTransition(apply);vt.finished.finally(()=>root.classList.remove("vt-run"));
+};
+function setLive(ok){const p=$("#sync");if(!p)return;p.classList.toggle("off",!ok);p.querySelector("span").textContent=ok?"Live":"Reconnecting"}
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("on"),2600)}
 async function api(path,opt={}){
-  const r=await fetch(path,{credentials:"same-origin",headers:{"content-type":"application/json"},...opt,body:opt.body?JSON.stringify(opt.body):undefined});
+  let r;
+  try{r=await fetch(path,{credentials:"same-origin",headers:{"content-type":"application/json"},...opt,body:opt.body?JSON.stringify(opt.body):undefined})}
+  catch(e){setLive(false);throw e}
+  setLive(r.status<500);
   const j=await r.json().catch(()=>({ok:false,error:"Server error "+r.status}));
   if(r.status===401&&j.error==="login"){showLogin();throw new Error("login")}
   return j;
@@ -283,10 +451,11 @@ const htmlUrl=id=>"/api/jobs/"+encodeURIComponent(id)+"/html";
 const dlUrl=id=>htmlUrl(id)+"?download=1";
 
 /* login */
-function showLogin(){$("#app").classList.add("hide");$("#login").classList.remove("hide");setTimeout(()=>$("#pw").focus(),50)}
+function showLogin(){finishIntro();clearTimeout(timerJobs);clearInterval(timerLeads);$("#app").classList.add("hide");$("#login").classList.remove("hide");setTimeout(()=>$("#pw").focus(),50)}
 $("#loginForm").onsubmit=async e=>{e.preventDefault();$("#loginErr").textContent="";
   const r=await fetch("/api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:$("#pw").value})}).then(r=>r.json()).catch(()=>({ok:false,error:"Network error"}));
-  if(!r.ok){$("#loginErr").textContent=r.error||"Wrong password";return}start()};
+  if(!r.ok){$("#loginErr").textContent=r.error||"Wrong password";const f=$("#loginForm");f.classList.remove("shake");void f.offsetWidth;f.classList.add("shake");return}
+  document.body.classList.remove("ready");await start();requestAnimationFrame(()=>document.body.classList.add("ready"))};
 $("#logoutBtn").onclick=async()=>{await fetch("/api/logout");location.reload()};
 
 /* leads */
@@ -294,29 +463,40 @@ const fx=()=>new URLSearchParams({q:$("#q").value.trim(),label:$("#fLabel").valu
 async function loadLeads(){
   const r=await api("/api/leads?"+fx());if(!r.ok)return;
   LEADS=r.leads;const s=r.stats||{};renderJobs();
-  $("#sTotal").textContent=s.total||0;$("#sHot").textContent=s.hot||0;$("#sNoweb").textContent=s.noweb||0;$("#sSampled").textContent=s.sampled||0;
+  countTo($("#sTotal"),s.total||0);countTo($("#sHot"),s.hot||0);countTo($("#sNoweb"),s.noweb||0);countTo($("#sSampled"),s.sampled||0);
   $("#lastSync").textContent=s.last?"Last lead "+ago(s.last):"";
   renderLeads();
 }
+function countTo(el,v){
+  const from=+el.dataset.v||0;if(from===v&&el.dataset.v!==undefined){return}el.dataset.v=v;
+  if(from!==v&&el.dataset.done){el.classList.remove("bump");void el.offsetWidth;el.classList.add("bump")}
+  el.dataset.done=1;const t0=performance.now(),d=900;
+  (function f(t){const p=Math.min(1,(t-t0)/d),e=1-Math.pow(1-p,3);el.textContent=Math.round(from+(v-from)*e);if(p<1)requestAnimationFrame(f)})(t0);
+}
+let SEEN=null,REANIM=true;
 function jobOf(lead){return JOBS.find(j=>j.id===lead.last_job)}
 function renderLeads(){
   const ul=$("#leads");
   if(!LEADS.length){ul.innerHTML=`<li class="empty"><b>No leads yet</b>Run a search in LeadScout and the leads appear here automatically.<br>Or send them to <code>POST /api/ingest</code>.</li>`;return}
-  ul.innerHTML=LEADS.map(l=>{
+  const first=REANIM||!SEEN;const seen=SEEN||new Set();
+  ul.innerHTML=LEADS.map((l,k)=>{
     const j=jobOf(l),js=j?j.status:l.job_status;
     const lab=l.score_label||"COLD";
     const action=js==="done"?`<button class="btn btn-g btn-s" data-view="${esc(l.last_job)}">View sample</button>`
       :(js==="running"||js==="queued")?`<span class="st st-running">Building…</span>`
       :`<button class="btn btn-v btn-s" data-make="${esc(l.id)}">Make sample</button>`;
-    return `<li class="lead" data-id="${esc(l.id)}">
+    const cls=first?" enter":(seen.has(l.id)?"":" fresh");
+    return `<li class="lead${cls}" style="--k:${Math.min(k,14)}" data-id="${esc(l.id)}">
       <div class="score ${lab}">${l.lead_score||0}<small>${lab}</small></div>
       <div style="min-width:0"><div class="lname">${esc(l.name)}</div>
         <div class="lmeta"><span>${esc(l.category||"Business")}</span>${l.city?`<span>· ${esc(l.city)}</span>`:""}${l.rating?`<span>· ★ ${l.rating} (${l.review_count||0})</span>`:""}
         <span class="web w-${esc(l.website_status||"UNCHECKED")}">${WEB[l.website_status]||esc(l.website_status)}</span>${l.status&&l.status!=="NEW"?`<span class="st ${l.status==="SAMPLE_READY"?"st-done":"st-queued"}">${STATUS[l.status]||esc(l.status)}</span>`:""}</div></div>
       <div class="lact">${action}</div></li>`}).join("");
+  SEEN=new Set(LEADS.map(l=>l.id));REANIM=false;
 }
-let qT;["#q"].forEach(s=>$(s).addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(loadLeads,250)}));
-["#fLabel","#fWeb","#fStatus","#fSort"].forEach(s=>$(s).addEventListener("change",loadLeads));
+function skeleton(){$("#leads").innerHTML=Array.from({length:5},()=>'<li class="skel"><i></i><div style="display:grid;gap:8px"><i style="width:55%"></i><i style="width:35%"></i></div><i></i></li>').join("")}
+let qT;$("#q").addEventListener("input",()=>{clearTimeout(qT);qT=setTimeout(()=>{REANIM=true;loadLeads()},250)});
+["#fLabel","#fWeb","#fStatus","#fSort"].forEach(s=>$(s).addEventListener("change",()=>{REANIM=true;loadLeads()}));
 $("#leads").addEventListener("click",e=>{
   const mk=e.target.closest("[data-make]"),vw=e.target.closest("[data-view]"),li=e.target.closest(".lead");
   if(mk){e.stopPropagation();makeSample(mk.dataset.make,"",mk);return}
@@ -352,16 +532,18 @@ function openLead(id){
     <button class="btn btn-v" id="leadMake"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>${jobs.some(j=>j.status==="done")?"Make another sample":"Make sample"}</button>
   </footer>`;
   const d=$("#leadDlg");d.showModal();
-  d.querySelector("[data-close]").onclick=()=>d.close();
-  $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&d.close());
+  d.querySelector("[data-close]").onclick=()=>closeDlg(d);
+  $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&closeDlg(d));
   $("#leadStatus").onchange=async e=>{await api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:e.target.value}});toast("Status updated");loadLeads()};
   wireJobBtns(d.querySelector(".body"));
 }
-$("#leadDlg").addEventListener("click",e=>{if(e.target.id==="leadDlg")e.target.close()});
+function closeDlg(d,after){if(!d.open||d.classList.contains("closing"))return;d.classList.add("closing");setTimeout(()=>{d.classList.remove("closing");d.close();after&&after()},260)}
+["#leadDlg","#prevDlg"].forEach(id=>$(id).addEventListener("cancel",e=>{e.preventDefault();closeDlg(e.currentTarget,id==="#prevDlg"?()=>{$("#prevFrame").src="about:blank"}:null)}));
+$("#leadDlg").addEventListener("click",e=>{if(e.target.id==="leadDlg")closeDlg(e.target)});
 
 /* builds */
 async function makeSample(leadId,prompt,btn){
-  if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML="Starting…"}
+  if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
   try{
     const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt}});
     if(!r.ok){toast(r.error||"Could not start");return false}
@@ -371,7 +553,11 @@ async function makeSample(leadId,prompt,btn){
 }
 $("#composer").onsubmit=async e=>{e.preventDefault();const p=$("#prompt").value.trim();if(!p){$("#prompt").focus();return}
   if(await makeSample(null,p,$("#buildBtn")))$("#prompt").value=""};
-$("#ideas").addEventListener("click",e=>{const c=e.target.closest(".chip");if(!c)return;$("#prompt").value="Sample website for a "+c.textContent.toLowerCase()+". Invent a good brand name, pick the right look, and make it stunning.";$("#prompt").focus()});
+let typing;$("#ideas").addEventListener("click",e=>{const c=e.target.closest(".chip");if(!c)return;
+  $$("#ideas .chip").forEach(x=>x.setAttribute("aria-pressed",x===c));
+  const txt="Sample website for a "+c.textContent.toLowerCase()+". Invent a good brand name, pick the right look, and make it stunning.",ta=$("#prompt");
+  clearInterval(typing);ta.focus();if(matchMedia("(prefers-reduced-motion:reduce)").matches){ta.value=txt;return}
+  let i=0;ta.value="";typing=setInterval(()=>{i+=3;ta.value=txt.slice(0,i);if(i>=txt.length)clearInterval(typing)},16)});
 function jobHtml(j){
   const lead=LEADS.find(l=>l.id===j.lead_id);
   const live=j.status==="running"||j.status==="queued";
@@ -389,9 +575,10 @@ function jobHtml(j){
       ${!live?`<button class="btn btn-g btn-s" data-del="${esc(j.id)}" title="Delete">Delete</button>`:""}
     </div></li>`;
 }
+let JSEEN=null,JFLASH={};
 function renderJobs(){
   const ul=$("#jobs");
-  ul.innerHTML=JOBS.length?JOBS.map(jobHtml).join(""):`<li class="empty" style="padding:30px 10px"><b>No builds yet</b>Make a sample from a lead or a prompt.</li>`;
+  ul.innerHTML=JOBS.length?JOBS.map(j=>{let h=jobHtml(j);const c=(JSEEN&&!JSEEN.has(j.id)?" enter":"")+(JFLASH[j.id]?" flash-"+JFLASH[j.id]:"");return c?h.replace('class="job','class="job'+c):h}).join(""):`<li class="empty" style="padding:30px 10px"><b>No builds yet</b>Make a sample from a lead or a prompt.</li>`;
   const n=JOBS.filter(j=>j.status==="running"||j.status==="queued").length;
   $("#activeCount").textContent=n+" running";
 }
@@ -404,10 +591,12 @@ function wireJobBtns(root){
   });
 }
 wireJobBtns($("#jobs"));
+$$(".stat.spot").forEach(el=>el.addEventListener("pointermove",e=>{const r=el.getBoundingClientRect();el.style.setProperty("--x",(e.clientX-r.left)+"px");el.style.setProperty("--y",(e.clientY-r.top)+"px")}));
 async function loadJobs(){
   const r=await api("/api/jobs");if(!r.ok)return;
-  const before=new Map(JOBS.map(j=>[j.id,j.status]));JOBS=r.jobs;renderJobs();
-  for(const j of JOBS)if(before.get(j.id)&&before.get(j.id)!==j.status&&(j.status==="done"||j.status==="failed")){toast(j.status==="done"?`“${j.title}” sample is ready`:`“${j.title}” build failed`);loadLeads()}
+  const before=new Map(JOBS.map(j=>[j.id,j.status]));JOBS=r.jobs;JFLASH={};
+  for(const j of JOBS)if(before.get(j.id)&&before.get(j.id)!==j.status&&(j.status==="done"||j.status==="failed")){JFLASH[j.id]=j.status==="done"?"done":"fail";toast(j.status==="done"?`“${j.title}” sample is ready`:`“${j.title}” build failed`);loadLeads()}
+  if(!JSEEN&&before.size===0)JSEEN=new Set();renderJobs();JSEEN=new Set(JOBS.map(j=>j.id));
   clearTimeout(timerJobs);timerJobs=setTimeout(loadJobs,JOBS.some(j=>j.status==="running"||j.status==="queued")?5000:20000);
 }
 
@@ -417,16 +606,41 @@ function preview(id){
   $("#prevTitle").textContent=j.title;$("#prevFrame").src=htmlUrl(id);$("#prevOpen").href=htmlUrl(id);$("#prevDl").href=dlUrl(id);
   $("#prevDlg").showModal();
 }
-$("#prevClose").onclick=()=>{$("#prevDlg").close();$("#prevFrame").src="about:blank"};
+$("#prevClose").onclick=()=>closeDlg($("#prevDlg"),()=>{$("#prevFrame").src="about:blank"});
 $$(".seg button").forEach(b=>b.onclick=()=>{$$(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));$("#frame").classList.toggle("m",b.dataset.dev==="m")});
 
 /* start */
+/* opening intro: mark draws, letters rise, then everything flies into the real logo */
+const T0=performance.now(),RM=matchMedia("(prefers-reduced-motion:reduce)").matches;
+let introDone=false;
+function finishIntro(){
+  if(introDone)return;introDone=true;
+  const intro=$("#intro"),go=()=>{document.body.classList.remove("pre");requestAnimationFrame(()=>document.body.classList.add("ready"))};
+  if(!intro||RM){intro&&intro.remove();go();return}
+  const wait=Math.max(0,2350-(performance.now()-T0));
+  setTimeout(()=>{
+    const host=[...document.querySelectorAll("[data-brand]")].find(b=>b.offsetParent!==null);
+    if(!host){intro.remove();go();return}
+    const im=intro.querySelector(".imark"),iw=$("#iword"),tm=host.querySelector(".mark"),tw=host.querySelector(".wm");
+    const a=im.getBoundingClientRect(),b=tm.getBoundingClientRect(),c=iw.getBoundingClientRect(),d=tw.getBoundingClientRect();
+    intro.classList.add("fly");
+    const sm=b.width/a.width,sw=parseFloat(getComputedStyle(tw).fontSize)/parseFloat(getComputedStyle(iw).fontSize);
+    im.style.transformOrigin=iw.style.transformOrigin="0 0";
+    im.style.transition=iw.style.transition="transform 1s cubic-bezier(.76,0,.24,1)";
+    im.style.transform=`translate(${b.left-a.left}px,${b.top-a.top}px) scale(${sm})`;
+    iw.style.transform=`translate(${d.left-c.left}px,${(d.top+d.height/2)-(c.top+c.height*sw/2)}px) scale(${sw})`;
+    setTimeout(()=>{document.body.classList.remove("pre");intro.classList.add("gone");requestAnimationFrame(()=>document.body.classList.add("ready"));setTimeout(()=>intro.remove(),400)},1000);
+  },wait);
+}
+$("#iskip").onclick=()=>{const i=$("#intro");if(i)i.remove();introDone=true;document.body.classList.remove("pre");document.body.classList.add("ready")};
 async function start(){
-  let me;try{me=await api("/api/me")}catch{return}
-  if(!me.ok)return;ME=me;
+  let me;try{me=await api("/api/me")}catch{finishIntro();return}
+  if(!me.ok){finishIntro();return}ME=me;
   $("#login").classList.add("hide");$("#app").classList.remove("hide");
   const miss=Object.entries(me.ready).filter(([,v])=>!v).map(([k])=>({github:"GITHUB_TOKEN",build:"BUILD_KEY",ingest:"INGEST_KEY"}[k]));
   if(miss.length){$("#setupWarn").textContent="Missing Worker secrets: "+miss.join(", ");$("#setupWarn").classList.remove("hide")}
+  ["#q","#fLabel","#fWeb","#fStatus"].forEach(s=>$(s).value="");$("#fSort").value="score";
+  skeleton();finishIntro();
   await loadJobs();await loadLeads();
   clearInterval(timerLeads);timerLeads=setInterval(loadLeads,30000);
 }
