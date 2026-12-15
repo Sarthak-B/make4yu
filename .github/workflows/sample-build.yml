@@ -37,7 +37,7 @@ jobs:
           npm install -g @anthropic-ai/claude-code
           python -m pip install --quiet pillow playwright
           python -m playwright install --with-deps chromium
-          sudo apt-get install -y -qq webp >/dev/null || true
+          sudo apt-get install -y -qq webp poppler-utils ffmpeg >/dev/null || true
 
       - name: Put the skill where Claude Code finds it
         run: |
@@ -75,5 +75,6 @@ jobs:
           path: |
             build/out/index.html
             build/prompt.txt
+            build/inputs/INDEX.md
           retention-days: 7
           if-no-files-found: ignore

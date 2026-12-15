@@ -92,3 +92,11 @@ npx wrangler dev
 - When approving, tick which Claudes they may use; the others show locked for them.
 - An approved device starts builds without the passcode until it has used its builds (they can run at the same time). Then it locks and has to ask again. Admin can give **+2 builds** or **Remove access** any time. Daily limits still apply.
 - Approved devices never get admin access; the admin panel still needs the admin passcode (optionally remembered for 30 days on the admin's browser).
+
+## Files and links Claude analyses
+- Prompt box and each business window: **Add files** (or drag-and-drop / paste): photos, logos, PDFs, Word, PowerPoint, Excel, text/CSV, HTML, audio, video, zip. Up to 20 files, 25 MB each (stored 30 days).
+- Before Claude starts, the GitHub run prepares everything (`runner/prepare_inputs.py`):
+  - links in the prompt or lead (Instagram, website, Google Maps, Facebook, YouTube, Zomato, JustDial…) are opened in real Chrome on desktop and phone: screen-by-screen screenshots, page text, and the page's own photos are saved
+  - PDFs → text + page images; Word/PowerPoint/Excel/old Office/OpenDocument → text + embedded pictures; HEIC/AVIF/TIFF/BMP → JPG
+  - audio and video → transcript (faster-whisper); video → 12 stills; zips are unpacked
+  - `inputs/INDEX.md` lists it all, and the prompt tells Claude to go through every item first and to use the business's own photos before stock photos.

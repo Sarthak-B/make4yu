@@ -76,6 +76,48 @@ if (!SK.builtin && SK.files) {
 const skillIntro = SK.builtin
   ? `FIRST read ${skillDir}/SKILL.md and ${skillDir}/references/studio-build.md in full, then follow the skill exactly (it is the "stunning-site-builder" skill). Use ${skillDir}/scripts/site_engine.py and copy structure from ${skillDir}/examples/.`
   : `FIRST read ${skillDir}/SKILL.md in full, then follow that skill exactly (it is the "${skillName}" skill). Read any reference files it points to inside ${skillDir}.`;
+// ---------- material given with this build: uploaded files + links in the prompt/lead ----------
+const INPUTS = join(WORK, "inputs");
+const atts = Array.isArray(spec.attachments) ? spec.attachments : [];
+const linkText = [job.prompt || "", brief || "", lead && lead.website_url || "", lead && lead.maps_url || ""].join("\n");
+const links = [...new Set((linkText.match(/\bhttps?:\/\/[^\s<>"')\]]+|\b(?:www\.)?(?:instagram\.com|facebook\.com|fb\.com|youtube\.com|youtu\.be|linkedin\.com|x\.com|twitter\.com|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|wa\.me|zomato\.com|swiggy\.com|justdial\.com|behance\.net|pinterest\.com)\/[^\s<>"')\]]+/gi) || [])
+  .map(u => u.replace(/[.,;:!?]+$/, "")).map(u => /^https?:/i.test(u) ? u : "https://" + u))].slice(0, 8);
+let haveInputs = false;
+const preLog = []; // shown in the admin log once the main log starts
+if (atts.length || links.length) {
+  await post("running", { stage: `Reading your files and links (${atts.length} file${atts.length === 1 ? "" : "s"}, ${links.length} link${links.length === 1 ? "" : "s"})` });
+  mkdirSync(join(INPUTS, "files"), { recursive: true });
+  const used = new Set();
+  for (const a of atts) {
+    try {
+      const r = await fetch(`${BASE}/api/runner/${JOB}/upload/${a.id}`, { headers: { "x-build-key": KEY } });
+      if (!r.ok) { console.log("Couldn't download", a.name, r.status); continue; }
+      let name = String(a.name || a.id).replace(/[^\w.\- ()&+,@]/g, "_").slice(-100) || a.id;
+      while (used.has(name.toLowerCase())) name = "1-" + name;
+      used.add(name.toLowerCase());
+      writeFileSync(join(INPUTS, "files", name), Buffer.from(await r.arrayBuffer()));
+      console.log("Got file:", name);
+    } catch (e) { console.log("Couldn't download", a.name, e.message); }
+  }
+  writeFileSync(join(INPUTS, "links.json"), JSON.stringify(links));
+  await new Promise(res => {
+    const cp = spawn("python3", [join(dirname(new URL(import.meta.url).pathname), "prepare_inputs.py"), INPUTS], { stdio: ["ignore", "pipe", "pipe"] });
+    const out = d => String(d).split("\n").filter(Boolean).forEach(l => { console.log(l); if (/^\[inputs\]/.test(l)) preLog.push(l.replace("[inputs] ", "→ ")); });
+    cp.stdout.on("data", out); cp.stderr.on("data", d => process.stderr.write(d));
+    const t = setTimeout(() => cp.kill("SIGKILL"), 25 * 60e3);
+    cp.on("close", () => { clearTimeout(t); res(); });
+  });
+  haveInputs = existsSync(join(INPUTS, "INDEX.md"));
+}
+const material = haveInputs ? `
+
+MATERIAL GIVEN FOR THIS WEBSITE (this comes first, before any design decision):
+Everything is in ${INPUTS}. Start by reading ${INPUTS}/INDEX.md, then work through ALL of it:
+- Images: open EVERY image it lists with the Read tool (that shows you the picture). These are the business's own photos, logo, products, menus or screenshots. Use them as the site's main imagery wherever they fit (crop and compress copies into ${WORK}/src), take the brand colours, fonts and mood from the logo and photos, and only fill gaps with Unsplash photos that match them.
+- Documents: read every PDF (Read tool, plus its .txt) and every extracted .txt in full. Use the exact business name, services, products, menu items, prices, timings, contact details and wording from them.
+- Audio and video: read the transcripts and look at the stills.
+- Links: each link was already opened in a real Chrome browser for you, desktop and phone. Look at every screenshot, read page.txt and use the downloaded images (they are the business's own posts and photos). Do NOT try to fetch those links again yourself (Instagram and similar sites block automated reads); everything that could be read is already there. If a page only showed a login wall, rely on its screenshots, description and the other material.
+- What this material says beats anything you would otherwise invent. If something couldn't be read, carry on with the rest.` : "";
 const task = lead
   ? `Build a sample website for this real local business so we can pitch it to them.\n\n${brief}` +
     (job.prompt ? `\n\nExtra instructions from Arman (follow these first):\n${job.prompt}` : "")
@@ -85,13 +127,13 @@ const prompt = `You are building a make4yu sample website, unattended. Nobody wi
 
 ${skillIntro}
 
-${task}
+${task}${material}
 
 Rules for this run:
-- Work only inside ${WORK}. Put your generator, images and scratch files in ${WORK}/src.
+- Work only inside ${WORK}. Put your generator, images and scratch files in ${WORK}/src.${haveInputs ? ` Read from ${INPUTS} but don't change it.` : ""}
 - The ONLY deliverable is ONE fully self-contained HTML file (all images embedded) at ${OUT}. Keep it under 8 MB.
 - Use the business's real name. Never invent ratings, review counts, awards, degrees or years in business; only use facts given above, otherwise write neutral copy.
-- Use real photos (download from images.unsplash.com${SK.builtin ? " as the skill explains" : ""}) and check every photo.
+- Use real photos: ${haveInputs ? "the business's own photos from the material first, then " : ""}photos from images.unsplash.com${SK.builtin ? " as the skill explains" : ""}. Check every photo.
 - If a phone number is given, use it for the call and WhatsApp buttons; otherwise use make4yu's number 916397988191.
 - Test it the way the skill says (Playwright, every viewport, both themes, no overflow, no script errors) and fix what you find.
 - Do NOT deploy or publish the site anywhere (no Cloudflare, Vercel, Netlify, GitHub Pages, tunnels or file hosts), and do not commit, push or open pull requests. Any "delivery", "deploy" or "publish" steps in the skill do not apply here: the only output is the index.html file. Do not touch files outside ${WORK} and ${skillDir}.
@@ -133,6 +175,7 @@ async function planUsage() {
 }
 let stage = "Reading the skill", lastPost = 0, turns = 0;
 const push = line => { log.push(line); if (log.length > 60) log.shift(); console.log(line); };
+preLog.slice(-20).forEach(l => log.push(l));
 function describeTool(t) {
   const i = t.input || {};
   const f = s => String(s || "").replace(WORK + "/", "").replace(/^.*\.claude\/skills\/[^/]+\//, "skill/");

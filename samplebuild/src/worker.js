@@ -47,7 +47,9 @@ const ADD_COLS = ["ALTER TABLE jobs ADD COLUMN in_tok INTEGER DEFAULT 0", "ALTER
   `CREATE TABLE IF NOT EXISTS access (id TEXT PRIMARY KEY, name TEXT, note TEXT, status TEXT, quota INTEGER DEFAULT 0, used INTEGER DEFAULT 0,
     ua TEXT, ip TEXT, requested_at TEXT, decided_at TEXT, updated_at TEXT)`,
   "ALTER TABLE jobs ADD COLUMN device_id TEXT", "ALTER TABLE jobs ADD COLUMN by_name TEXT",
-  "ALTER TABLE access ADD COLUMN claude_ids TEXT"];
+  "ALTER TABLE access ADD COLUMN claude_ids TEXT",
+  "CREATE TABLE IF NOT EXISTS uploads (id TEXT PRIMARY KEY, name TEXT, type TEXT, size INTEGER, job_id TEXT, created_at TEXT)",
+  "ALTER TABLE jobs ADD COLUMN attachments TEXT"];
 let schemaReady = false;
 async function ensureSchema(env) {
   if (schemaReady) return;
@@ -522,12 +524,38 @@ async function listLeads(url, env) {
   return json({ ok: true, leads: results.map(parseLead), stats });
 }
 
+// ---------- files given to a build (photos, logos, PDFs, documents, audio, video…) ----------
+const MAX_UPLOAD = 25 * 1024 * 1024; // KV value limit
+async function uploadFile(req, env) {
+  const name = decodeURIComponent(req.headers.get("x-file-name") || "file").replace(/[\\/\0]/g, "_").slice(0, 120) || "file";
+  const type = (req.headers.get("content-type") || "application/octet-stream").slice(0, 100);
+  const len = +req.headers.get("content-length") || 0;
+  if (len > MAX_UPLOAD) return bad(`${name} is over 25 MB. Make it smaller (or split it) and try again.`, 413);
+  const buf = await req.arrayBuffer();
+  if (!buf.byteLength) return bad("That file is empty");
+  if (buf.byteLength > MAX_UPLOAD) return bad(`${name} is over 25 MB. Make it smaller (or split it) and try again.`, 413);
+  const id = "up_" + rid(12);
+  await env.SAMPLES.put("up:" + id, buf, { expirationTtl: 60 * 60 * 24 * 30, metadata: { name, type } });
+  await env.DB.prepare("INSERT INTO uploads (id,name,type,size,created_at) VALUES (?,?,?,?,?)").bind(id, name, type, buf.byteLength, now()).run();
+  return json({ ok: true, id, name, type, size: buf.byteLength });
+}
+async function runnerUpload(req, env, jobId, upId) {
+  if (!keyOk(req, env.BUILD_KEY)) return bad("unauthorized", 401);
+  const j = await env.DB.prepare("SELECT attachments FROM jobs WHERE id=?").bind(jobId).first();
+  const list = j && j.attachments ? JSON.parse(j.attachments) : [];
+  if (!list.some(a => a.id === upId)) return bad("not found", 404);
+  const v = await env.SAMPLES.getWithMetadata("up:" + upId, "arrayBuffer");
+  if (!v || !v.value) return bad("That file has expired", 410);
+  return new Response(v.value, { headers: { "content-type": (v.metadata && v.metadata.type) || "application/octet-stream" } });
+}
+
 // ---------- what the dashboard shows while a build runs (details stay in the admin panel) ----------
 function phaseOf(j) {
   const st = String(j.stage || "");
   if (j.status === "queued") return "Waiting for GitHub";
   if (j.status === "cancelling") return "Stopping the build";
   if (!isActive(j.status)) return st;
+  if (/your files|your links|reading files|opening links|transcrib/i.test(st)) return "Reading what you gave";
   if (/upload/i.test(st)) return "Saving the sample";
   if (/claude finished/i.test(st)) return "Finishing up";
   if (/test|screen size|playwright|qa/i.test(st)) return "Testing on every screen";
@@ -768,6 +796,13 @@ async function createJob(req, env) {
   const skillId = (body.skill_id && await isAdmin(req, env)) ? String(body.skill_id) : await defaultSkillId(env);
   const skill = await getSkill(env, skillId);
   if (!skill) return json({ ok: false, code: "skill", error: "That skill was removed. Pick another one in the Admin panel." }, 400);
+  let attachments = [];
+  if (Array.isArray(body.attachments) && body.attachments.length) {
+    const ids = [...new Set(body.attachments.map(String))].slice(0, 20);
+    const { results } = await env.DB.prepare(`SELECT id, name, type, size FROM uploads WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids).all();
+    if (results.length !== ids.length) return bad("Some files didn't finish uploading. Remove them and add them again.");
+    attachments = results;
+  }
   const prompt = String(body.prompt || "").trim().slice(0, 4000);
   let lead = null;
   if (body.lead_id) {
@@ -783,8 +818,9 @@ async function createJob(req, env) {
   const title = lead ? lead.name : (body.title || prompt.split(/[.\n]/)[0]).slice(0, 80);
   const id = (slugify(title) || "sample") + "-" + rid(6);
   const t = now();
-  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort,skill_id,skill_name,device_id,by_name) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?,?,?,?,?)`)
-    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort, skill.id, skill.name, viaDevice ? deviceId : null, viaDevice ? viaDevice.name : null).run();
+  await env.DB.prepare(`INSERT INTO jobs (id,lead_id,title,prompt,status,stage,created_at,updated_at,claude_id,claude_name,req_model,req_effort,skill_id,skill_name,device_id,by_name,attachments) VALUES (?,?,?,?,'queued','Waiting for a GitHub runner',?,?,?,?,?,?,?,?,?,?,?)`)
+    .bind(id, lead ? lead.id : null, title, prompt, t, t, claude ? claude.id : null, claude ? claude.name : null, reqModel, reqEffort, skill.id, skill.name, viaDevice ? deviceId : null, viaDevice ? viaDevice.name : null, attachments.length ? JSON.stringify(attachments) : null).run();
+  if (attachments.length) await env.DB.prepare(`UPDATE uploads SET job_id=? WHERE id IN (${attachments.map(() => "?").join(",")})`).bind(id, ...attachments.map(a => a.id)).run();
   if (lead) await env.DB.prepare("UPDATE leads SET last_job = ?, status = CASE WHEN status='NEW' THEN 'SAMPLING' ELSE status END WHERE id = ?").bind(id, lead.id).run();
   try {
     const runId = await dispatch(env, id);
@@ -798,7 +834,7 @@ async function createJob(req, env) {
   }
   return json({ ok: true, id, via: viaDevice ? "device" : "passcode", left: viaDevice ? Math.max(0, viaDevice.quota - viaDevice.used - 1) : undefined });
 }
-const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort,skill_name,by_name";
+const JOB_COLS = "id,lead_id,title,prompt,status,stage,run_url,run_id,size,error,created_at,updated_at,started_at,finished_at,cancel_req,cancel_sent,gh_at,gh_state,in_tok,out_tok,cache_w,cache_r,cost_usd,turns,model,claude_id,claude_name,req_model,req_effort,skill_name,by_name,attachments";
 async function listJobs(url, env, admin = false) {
   const lead = url.searchParams.get("lead");
   const { results } = await (lead
@@ -812,6 +848,7 @@ async function listJobs(url, env, admin = false) {
   }
   return json({ ok: true, admin, jobs: results.map(({ gh_at, cancel_sent, ...j }) => {
     const phase = phaseOf(j);
+    if (typeof j.attachments === "string") try { j.attachments = JSON.parse(j.attachments); } catch { j.attachments = null; }
     if (!admin) { j.stage = isActive(j.status) ? phase : j.stage; j.skill_name = undefined; }
     return { ...j, phase };
   }) });
@@ -862,7 +899,7 @@ async function jobSpec(id, req, env) {
     skill = { id: sk.id, name: sk.name, files: JSON.parse(files) };
   }
   const { token_enc, ...jobOut } = j;
-  return json({ ok: true, job: jobOut, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j), claude, skill });
+  return json({ ok: true, job: jobOut, lead, brief: briefFor(lead), allow_tokens: await allowFor(env, j), claude, skill, attachments: j.attachments ? JSON.parse(j.attachments) : [] });
 }
 async function jobStatus(id, req, env) {
   if (!keyOk(req, env.BUILD_KEY)) return bad("bad build key", 401);
@@ -1039,6 +1076,7 @@ export default {
 
       if (p === "/api/ingest" && m === "POST") return ingest(req, env);
       let mm;
+      if ((mm = p.match(/^\/api\/runner\/([\w-]+)\/upload\/(up_\w+)$/)) && m === "GET") return runnerUpload(req, env, mm[1], mm[2]);
       if ((mm = p.match(/^\/api\/runner\/([\w-]+)\/(spec|status|result)$/))) {
         if (mm[2] === "spec" && m === "GET") return jobSpec(mm[1], req, env);
         if (mm[2] === "status" && m === "POST") return jobStatus(mm[1], req, env);
@@ -1076,6 +1114,7 @@ export default {
       if ((mm = p.match(/^\/api\/leads\/(.+)$/)) && m === "POST") return setLead(decodeURIComponent(mm[1]), req, env);
       if (p === "/api/jobs" && m === "GET") return listJobs(url, env, await isAdmin(req, env));
       if (p.startsWith("/api/skills")) return skillsApi(req, env, p, m);
+      if (p === "/api/uploads" && m === "POST") return uploadFile(req, env);
       if (p === "/api/access/me" && m === "GET") return accessMe(req, env);
       if (p === "/api/access/request" && m === "POST") return accessRequest(req, env);
       if (p.startsWith("/api/access")) return accessAdmin(req, env, p, m);

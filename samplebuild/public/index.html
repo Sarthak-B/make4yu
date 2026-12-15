@@ -543,6 +543,25 @@ html.theme-fade *{transition:background-color .45s,border-color .45s,color .45s!
 .ctog button[aria-pressed="true"]{background:var(--vt);border-color:var(--violet);color:var(--ink)}
 .ctog button[aria-pressed="true"]::before{content:"✓";color:var(--violet-2);font-weight:800}
 .ctog button[aria-pressed="false"]::before{content:"🔒";font-size:.7rem;filter:grayscale(1);opacity:.7}
+.att{display:grid;gap:8px;margin-top:10px}
+.att-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.att-add{display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 12px;border-radius:11px;border:1px dashed var(--line-2);font-size:.8rem;font-weight:650;color:var(--ink);transition:all .2s}
+.att-add:hover{border-color:var(--violet);background:var(--vt)}
+.att-hint{font-size:.74rem;color:var(--ink-2)}
+.att-list{list-style:none;margin:0;padding:0;display:flex;gap:8px;flex-wrap:wrap}
+.att-list:empty{display:none}
+.att-it{position:relative;display:flex;align-items:center;gap:8px;max-width:260px;padding:6px 8px 6px 6px;border-radius:12px;border:1px solid var(--line);background:var(--bg-2);font-size:.78rem;overflow:hidden;animation:pcIn .3s ease}
+.att-it .th{width:34px;height:34px;border-radius:8px;flex:none;display:grid;place-items:center;background:var(--surface-2);color:var(--ink-2);font-size:.62rem;font-weight:800;letter-spacing:.04em;overflow:hidden}
+.att-it .th img{width:100%;height:100%;object-fit:cover}
+.att-it .nm{display:grid;min-width:0}.att-it .nm b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}.att-it .nm small{color:var(--ink-2);font-size:.7rem}
+.att-it .x{width:22px;height:22px;border-radius:7px;display:grid;place-items:center;color:var(--ink-2);flex:none}
+.att-it .x:hover{background:var(--err-t);color:var(--err)}
+.att-it .pg{position:absolute;left:0;bottom:0;height:2px;background:var(--violet);transition:width .2s}
+.att-it.err{border-color:var(--err)}.att-it.err small{color:var(--err)}
+.att-links{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:.74rem;color:var(--ink-2)}
+.att-links[hidden]{display:none}
+.att-links span.l{display:inline-flex;gap:5px;align-items:center;padding:3px 9px;border-radius:99px;background:var(--vt);color:var(--ink);max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dropping{outline:2px dashed var(--violet);outline-offset:-6px;background:color-mix(in srgb,var(--violet) 6%,transparent)}
 /* passcode + admin */
 .pc{position:fixed;inset:0;margin:auto;width:min(400px,calc(100% - 32px));height:max-content;background:var(--surface);border:1px solid var(--line-2);border-radius:22px;padding:26px;display:grid;gap:14px;box-shadow:0 30px 80px -30px rgba(0,0,0,.6);animation:pcIn .4s var(--spring,cubic-bezier(.3,1.4,.5,1))}
 .pc .lockico{width:52px;height:52px;border-radius:16px;display:grid;place-items:center;background:var(--vt);color:var(--violet-2)}
@@ -650,6 +669,11 @@ dialog.closing .pc{animation:pcOut .25s ease forwards}
           <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--violet-2)" stroke-width="2" stroke-linecap="round"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>Build a sample from a prompt</h2>
           <p>Describe any business. Claude reads the skill, picks the design, finds real photos and builds the whole site.</p>
           <textarea id="prompt" autocomplete="off" placeholder="e.g. Sample for “Brew & Bake”, a cosy café in Rajpur Road, Dehradun. Warm and earthy, show the menu, Sunday brunch, and table booking on WhatsApp."></textarea>
+<div class="att" data-att="composer">
+            <div class="att-bar"><button type="button" class="att-add" data-att-add><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>Add files</button><span class="att-hint">Photos, logo, PDFs, Word / PowerPoint / Excel, audio, video or a zip. Drop or paste them here too.</span><input type="file" multiple hidden data-att-input></div>
+            <div class="att-links" data-att-links hidden></div>
+            <ul class="att-list" data-att-list></ul>
+          </div>
           <div class="bbar" id="bbar" hidden>
             <div class="bb-l" id="cpickWrap" hidden><span class="bb-k">Build with</span><div class="cseg" id="cpick" role="radiogroup" aria-label="Which Claude builds it"></div><div class="mmw" data-mm="model"></div><div class="mmw" data-mm="effort"></div><div class="mmw" data-mm="skill"></div></div>
             <div class="qx" id="quota"></div>
@@ -1003,13 +1027,19 @@ function openLead(id){
     ${jobs.length?`<div class="sec"><h4>Samples for this lead</h4><ul class="jobs" style="padding:0;list-style:none">${jobs.map(jobHtml).join("")}</ul></div>`:""}
   </div>
   <footer>
-    <textarea id="leadPrompt" placeholder="Anything specific for this sample? e.g. Use a calm blue theme, highlight implants and Sunday hours. (optional)" style="min-height:76px"></textarea>
+    <textarea id="leadPrompt" placeholder="Anything specific for this sample? Paste their Instagram or website link too. e.g. Use a calm blue theme, highlight implants and Sunday hours. (optional)" style="min-height:76px"></textarea>
+    <div class="att" data-att="lead">
+            <div class="att-bar"><button type="button" class="att-add" data-att-add><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>Add files</button><span class="att-hint">Their photos, logo, menu, brochure, audio or video. Drop or paste here.</span><input type="file" multiple hidden data-att-input></div>
+            <div class="att-links" data-att-links hidden></div>
+            <ul class="att-list" data-att-list></ul>
+          </div>
     <button class="btn btn-v" id="leadMake"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>${jobs.some(j=>j.status==="done")?"Make another sample":jobs.some(j=>["failed","cancelled"].includes(j.status))?"Remake sample":"Make sample"}</button>
   </footer>`;
   const d=$("#leadDlg");d.dataset.nav=id;if(!d.open)d.showModal();
   d.querySelector("[data-close]").onclick=()=>closeDlg(d);
   if(activeJobFor(id)){const b=$("#leadMake");b.disabled=true;b.classList.add("is-busy");b.innerHTML='<span class="spin"></span>A sample is being built for this business';$("#leadPrompt").disabled=true}
-  $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake")).then(ok=>ok&&closeDlg(d));
+  ATT.lead=[];const lbox=attBox("lead");if(lbox){lbox._wired=0;wireAtt("lead",$("#leadSheet"),$("#leadPrompt"));paintAtt("lead");paintLinks("lead")}
+  $("#leadMake").onclick=()=>makeSample(id,$("#leadPrompt").value,$("#leadMake"),"lead").then(ok=>ok&&closeDlg(d));
   enhanceSelect($("#leadStatus"),{small:true});
   $("#leadStatus").onchange=async e=>{await api("/api/leads/"+encodeURIComponent(id),{method:"POST",body:{status:e.target.value}});toast("Status updated");loadLeads()};
   wireJobBtns(d.querySelector(".body"));
@@ -1019,7 +1049,66 @@ function closeDlg(d,after){if(!d.open||d.classList.contains("closing"))return;d.
 $("#leadDlg").addEventListener("click",e=>{if(e.target.id==="leadDlg")closeDlg(e.target)});
 
 /* builds */
-async function makeSample(leadId,prompt,btn){
+/* ===== files and links given to a build ===== */
+const ATT={composer:[],lead:[]};
+const extOf=n=>(String(n).match(/\.([a-z0-9]{1,5})$/i)||["",""])[1].toUpperCase();
+const kb=n=>n>1048576?(n/1048576).toFixed(1)+" MB":Math.max(1,Math.round(n/1024))+" KB";
+function attBox(key){return $(`[data-att="${key}"]`)}
+function paintAtt(key){
+  const box=attBox(key);if(!box)return;const ul=box.querySelector("[data-att-list]");
+  ul.innerHTML=ATT[key].map((a,i)=>`<li class="att-it${a.err?" err":""}" title="${esc(a.name)}"><span class="th">${a.thumb?`<img src="${a.thumb}" alt="">`:esc(extOf(a.name)||"FILE")}</span>
+    <span class="nm"><b>${esc(a.name)}</b><small>${a.err?esc(a.err):a.id?kb(a.size):"Uploading… "+Math.round(a.p||0)+"%"}</small></span>
+    <button type="button" class="x" data-att-rm="${i}" aria-label="Remove ${esc(a.name)}"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+    ${a.id||a.err?"":`<i class="pg" style="width:${a.p||0}%"></i>`}</li>`).join("");
+}
+function addFiles(key,files){
+  for(const f of files){
+    if(ATT[key].length>=20){toast("Up to 20 files per build");break}
+    if(f.size>25*1048576){toast(`${f.name} is over 25 MB. Make it smaller or split it.`);continue}
+    const a={name:f.name||"pasted-image.png",size:f.size,type:f.type,p:0};
+    if(/^image\//.test(f.type)&&f.size<15e6)a.thumb=URL.createObjectURL(f);
+    ATT[key].push(a);
+    const x=new XMLHttpRequest();a.xhr=x;
+    x.open("POST","/api/uploads");x.setRequestHeader("x-file-name",encodeURIComponent(a.name));x.setRequestHeader("content-type",f.type||"application/octet-stream");
+    x.upload.onprogress=e=>{if(e.lengthComputable){a.p=e.loaded/e.total*100;const li=attBox(key)&&attBox(key).querySelectorAll(".att-it")[ATT[key].indexOf(a)];if(li){li.querySelector(".pg")&&(li.querySelector(".pg").style.width=a.p+"%");li.querySelector("small").textContent="Uploading… "+Math.round(a.p)+"%"}}};
+    x.onload=()=>{let r={};try{r=JSON.parse(x.responseText)}catch{}if(r.ok)a.id=r.id;else a.err=r.error==="login"?"Log in again":(r.error||"Upload failed");paintAtt(key)};
+    x.onerror=()=>{a.err="Upload failed";paintAtt(key)};
+    x.send(f);
+  }
+  paintAtt(key);
+}
+function attIds(key){return ATT[key].filter(a=>a.id).map(a=>a.id)}
+function attBusy(key){return ATT[key].some(a=>!a.id&&!a.err)}
+function clearAtt(key){ATT[key].forEach(a=>a.thumb&&URL.revokeObjectURL(a.thumb));ATT[key]=[];paintAtt(key);paintLinks(key)}
+const LINK_RE=/\bhttps?:\/\/[^\s<>"')\]]+|\b(?:www\.)?(?:instagram\.com|facebook\.com|fb\.com|youtube\.com|youtu\.be|linkedin\.com|x\.com|twitter\.com|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|wa\.me|zomato\.com|swiggy\.com|justdial\.com|behance\.net|pinterest\.com)\/[^\s<>"')\]]+/gi;
+function paintLinks(key){
+  const box=attBox(key);if(!box)return;const ta=key==="lead"?$("#leadPrompt"):$("#prompt"),el=box.querySelector("[data-att-links]");
+  const ls=[...new Set((ta&&ta.value.match(LINK_RE))||[])].map(u=>u.replace(/[.,;:!?]+$/,"")).slice(0,8);
+  el.hidden=!ls.length;
+  el.innerHTML=ls.length?`<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>Claude gets screenshots, text and photos from: `+ls.map(u=>`<span class="l">${esc(u.replace(/^https?:\/\/(www\.)?/,""))}</span>`).join(""):"";
+}
+function wireAtt(key,dropZone,ta){
+  const box=attBox(key);if(!box||box._wired)return;box._wired=1;
+  const inp=box.querySelector("[data-att-input]");
+  box.querySelector("[data-att-add]").onclick=()=>inp.click();
+  inp.onchange=()=>{addFiles(key,[...inp.files]);inp.value=""};
+  box.addEventListener("click",e=>{const b=e.target.closest("[data-att-rm]");if(!b)return;const a=ATT[key][+b.dataset.attRm];if(a){a.xhr&&!a.id&&a.xhr.abort();a.thumb&&URL.revokeObjectURL(a.thumb);ATT[key].splice(+b.dataset.attRm,1);paintAtt(key)}});
+  if(dropZone._attDrop)return wireText();dropZone._attDrop=1;
+  let depth=0;
+  dropZone.addEventListener("dragenter",e=>{if(![...(e.dataTransfer||{}).types||[]].includes("Files"))return;e.preventDefault();depth++;dropZone.classList.add("dropping")});
+  dropZone.addEventListener("dragover",e=>{if([...(e.dataTransfer||{}).types||[]].includes("Files"))e.preventDefault()});
+  dropZone.addEventListener("dragleave",()=>{if(--depth<=0){depth=0;dropZone.classList.remove("dropping")}});
+  dropZone.addEventListener("drop",e=>{depth=0;dropZone.classList.remove("dropping");if(e.dataTransfer&&e.dataTransfer.files.length){e.preventDefault();addFiles(key,[...e.dataTransfer.files])}});
+  wireText();
+  function wireText(){
+    ta&&ta.addEventListener("paste",e=>{const fs=[...(e.clipboardData||{}).files||[]];if(fs.length){e.preventDefault();addFiles(key,fs)}});
+    ta&&ta.addEventListener("input",()=>paintLinks(key));
+  }
+}
+wireAtt("composer",$("#composer"),$("#prompt"));
+
+async function makeSample(leadId,prompt,btn,attKey){
+  if(attKey&&attBusy(attKey)){toast("Wait a moment: files are still uploading");return false}
   const L=USAGE&&USAGE.limits;
   if(L&&L.builds_day!=null&&L.used.builds>=L.builds_day){toast(`Daily limit reached: ${L.used.builds} of ${L.builds_day} builds used. Resets at midnight.`);return false}
   if(L&&L.tokens_day&&L.used.tokens>=L.tokens_day){toast("Daily token limit reached. Resets at midnight.");return false}
@@ -1027,11 +1116,11 @@ async function makeSample(leadId,prompt,btn){
   return askPass(title,async pc=>{
     if(btn){btn.disabled=true;btn.dataset.t=btn.innerHTML;btn.innerHTML='<span class="spin"></span>Starting…'}
     try{
-      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,claude_id:CHOSEN||undefined,skill_id:ADMIN&&ADMIN.admin?SKILL_PICK:undefined}});
+      const r=await api("/api/jobs",{method:"POST",body:{lead_id:leadId||undefined,prompt,passcode:pc,attachments:attKey?attIds(attKey):undefined,claude_id:CHOSEN||undefined,skill_id:ADMIN&&ADMIN.admin?SKILL_PICK:undefined}});
       if(!r.ok&&r.code==="skill"){await loadSkills();return{retry:r.error}}
       if(!r.ok&&r.code==="claude"){await loadClaudes();return{retry:r.error}}
       if(!r.ok){if(r.code==="passcode")return{retry:r.error};if(r.code==="model"){await loadClaudes();return{retry:r.error}}if(r.code==="pending"||r.code==="used"||r.code==="claude_locked"){await loadDev();return{retry:r.error}}if(r.code==="locked")return{fatal:r.error};toast(r.error||"Could not start");if(r.id)loadJobs();loadUsage();return{done:false}}
-      toast("Build started. Claude is on it.");await loadJobs();loadLeads();return{done:true};
+      toast("Build started. Claude is on it."+(attKey&&attIds(attKey).length?` It'll go through your ${attIds(attKey).length} file${attIds(attKey).length>1?"s":""} first.`:""));if(attKey)clearAtt(attKey);await loadJobs();loadLeads();return{done:true};
     }catch(e){if(e.message!=="login")toast(e.message);return{done:false}}
     finally{if(btn){btn.disabled=false;btn.innerHTML=btn.dataset.t}}
   });
@@ -1474,7 +1563,7 @@ $("#admClose").onclick=()=>closeDlg($("#adminDlg"));
 $("#adminDlg").addEventListener("cancel",e=>{e.preventDefault();closeDlg(e.currentTarget)});
 $("#adminDlg").addEventListener("click",e=>{if(e.target.id==="adminDlg")closeDlg(e.target)});
 $("#composer").onsubmit=async e=>{e.preventDefault();const p=$("#prompt").value.trim();if(!p){$("#prompt").focus();return}
-  if(await makeSample(null,p,$("#buildBtn")))$("#prompt").value=""};
+  if(await makeSample(null,p,$("#buildBtn"),"composer")){$("#prompt").value="";paintLinks("composer")}};
 let typing;$("#ideas").addEventListener("click",e=>{const c=e.target.closest(".chip");if(!c)return;
   $$("#ideas .chip").forEach(x=>x.setAttribute("aria-pressed",x===c));
   const txt="Sample website for a "+c.textContent.toLowerCase()+". Invent a good brand name, pick the right look, and make it stunning.",ta=$("#prompt");
@@ -1486,7 +1575,7 @@ function jobHtml(j){
   const gs=j.gh_state||"";
   return `<li class="job${live?" active":""} ${esc(j.status)}" data-job="${esc(j.id)}">
     <div class="jt"><b title="${esc(j.title)}">${esc(j.title)}</b><span class="st st-${esc(j.status)}">${st}</span></div>
-    ${j.claude_name||j.req_model||j.by_name?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":"",j.skill_name&&j.skill_name!=="stunning-site-builder"?"skill: "+j.skill_name:"",j.by_name?"by "+j.by_name:""].filter(Boolean).join(" · "))}</span>`:""}
+    ${j.claude_name||j.req_model||j.by_name||(j.attachments&&j.attachments.length)?`<span class="jclaude"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>${esc([j.claude_name,j.req_model?mName(j.req_model):(j.model||""),j.req_effort?((EFF.find(e=>e[0]===j.req_effort)||[])[1]||j.req_effort)+" effort":"",j.skill_name&&j.skill_name!=="stunning-site-builder"?"skill: "+j.skill_name:"",j.by_name?"by "+j.by_name:"",j.attachments&&j.attachments.length?"📎 "+j.attachments.length+" file"+(j.attachments.length>1?"s":""):""].filter(Boolean).join(" · "))}</span>`:""}
     ${live?`<div class="jstage"><span class="spin"></span>${esc(j.status==="cancelling"?"Stopping the build…":(j.phase||"Building on GitHub"))}</div><div class="bar"><i></i></div>`:""}
     ${j.status==="failed"?`<div class="jerr">${esc(j.error||j.stage||"Build failed")}</div>`:""}
     ${j.status==="cancelled"?`<div class="jtime" style="color:var(--ink-2)">${esc(j.stage==="Cancelled on GitHub"?"Cancelled on GitHub":"Cancelled from the dashboard")}</div>`:""}
